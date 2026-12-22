@@ -343,6 +343,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         Device device = Device.current(context);
         watch = device == Device.WATCH;
         mac = device == Device.MAC;
+        // The panel takes focus to capture a mouse; with a keyboard attached Android would ring
+        // it with its default focus highlight, a line around iOS's picture (desktop windows).
+        if (Build.VERSION.SDK_INT >= 26) setDefaultFocusHighlightEnabled(false);
         int slop = ViewConfiguration.get(context).getScaledTouchSlop();
         menuBar = mac ? new MacMenuBar(device.home(context), slop, this::sendDirect) : null;
         touchMouse = mac ? new MacTouchMouse(slop, this::sendContacts) : null;
@@ -497,7 +500,16 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private int displayQuarterTurns(int width, int height) {
         int q = 0;
         if (!watch && !mac && !portraitLocked) {
+            // An iPhone Duo held one way up by hand (DuoControls): a desktop monitor is always
+            // landscape, so the window's own says nothing of how its person wants it.
+            int held = duo ? DuoDisplay.heldTurns(getContext()) : -1;
+            if (held >= 0) return held;
             Display d = getDisplay();
+            // On Auto, a desktop monitor (Samsung DeX) never turns: the outer panel, whose Home
+            // Screen keeps to its own way up as an iPhone's does, is shown as held upright, not
+            // as a phone turned on its side. The inner panel turns with the window's shape.
+            if (duo && d != null && d.getDisplayId() != Display.DEFAULT_DISPLAY
+                    && !DuoDisplay.showsInner(getContext())) return 0;
             int rot = d != null ? d.getRotation() : Surface.ROTATION_0;
             q = rot & 3;
             boolean naturalLandscape = false;
@@ -752,6 +764,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (enabled == pixelPerfect) return;
         cancelTouches();
         pixelPerfect = enabled;
+        syncRotation();
+    }
+
+    /**
+     * An iPhone Duo's panel was chosen by hand (DuoPanelChoice), with no change of Android's
+     * screen to lay the view out again: the picture's turn and rectangle are worked out anew, and
+     * a touch held on the panel it leaves ends there.
+     */
+    void duoPanelChanged() {
+        if (!duo) return;
+        cancelTouches();
         syncRotation();
     }
 

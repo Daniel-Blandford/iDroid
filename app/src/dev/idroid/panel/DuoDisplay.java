@@ -3,6 +3,7 @@ package dev.idroid.panel;
 
 import android.content.Context;
 import android.hardware.display.DisplayManager;
+import android.os.Build;
 import android.util.DisplayMetrics;
 import android.view.Display;
 
@@ -34,9 +35,65 @@ final class DuoDisplay {
         return DuoTurns.unfoldedScreen(shorter, (m.xdpi + m.ydpi) / 2f, density);
     }
 
-    /** The panel iOS shows now: the inner one on the unfolded screen, the outer one on the folded. */
+    /**
+     * Whether iOS shows the inner panel now: the one held in Settings or the panel bar
+     * (DuoPanelChoice), else the unfolded screen's. Where the picture lies and what iOS is told
+     * follow this; what is noted of the phone's own screens (pictureTurns) and the hinge's
+     * calibration (DuoHinge) follow the screen in use alone, so a held choice leaves them as they are.
+     */
+    static boolean showsInner(Context c) {
+        return DuoPanelChoice.showsInner(choice(c), onUnfoldedScreen(c));
+    }
+
+    /** The panel iOS shows now (showsInner): the inner one or the outer one. */
     static int[] shown(Context c) {
-        return onUnfoldedScreen(c) ? INNER : OUTER;
+        return showsInner(c) ? INNER : OUTER;
+    }
+
+    /**
+     * The panel and orientation chosen by hand are kept twice: once for the phone's own screen and
+     * once for any other display (a Samsung DeX monitor, whose display number changes each time
+     * it connects), so each picks up where it was last left.
+     */
+    static boolean onDesktop(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return false;
+        try {
+            android.view.Display d = c.getDisplay();
+            return d != null && d.getDisplayId() != android.view.Display.DEFAULT_DISPLAY;
+        } catch (UnsupportedOperationException e) {
+            return false;  // a context without a display of its own: the phone's
+        }
+    }
+
+    private static String kept(Context c, String key) {
+        return onDesktop(c) ? key + DESKTOP : key;
+    }
+
+    /** The panel chosen to be held (DuoPanelChoice) where the app is now, Auto unless one was. */
+    static int choice(Context c) {
+        return DuoPanelChoice.parse(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(kept(c, CHOICE), null));
+    }
+
+    static void setChoice(Context c, int choice) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(kept(c, CHOICE), DuoPanelChoice.key(choice)).apply();
+    }
+
+    /** Which way up the device is held by hand (DuoPanelChoice) where the app is now, Auto unless chosen. */
+    static int orientation(Context c) {
+        return DuoPanelChoice.parseOrientation(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(kept(c, ORIENTATION), null));
+    }
+
+    static void setOrientation(Context c, int orientation) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(kept(c, ORIENTATION), DuoPanelChoice.orientationKey(orientation)).apply();
+    }
+
+    /** The screen's quarter turns held by hand (0 portrait, 1 landscape), or -1 for the window's own. */
+    static int heldTurns(Context c) {
+        return DuoPanelChoice.heldTurns(orientation(c));
     }
 
     /**
@@ -58,12 +115,13 @@ final class DuoDisplay {
         }
         int book = DuoTurns.bookTurns(prefs.getFloat(UNFOLDED_WIDTH, 0f), prefs.getFloat(UNFOLDED_HEIGHT, 0f),
                 prefs.getFloat(FOLDED_LONG, 0f));
-        return DuoTurns.pictureTurns(screenTurns, unfolded, book);
+        return DuoTurns.pictureTurns(screenTurns, showsInner(c), book);
     }
 
-    /** Where the screens' sizes are noted (pictureTurns). */
+    /** Where the screens' sizes are noted (pictureTurns), and the panel chosen (choice). */
     private static final String PREFS = "duo-display", UNFOLDED_WIDTH = "unfolded-width",
-            UNFOLDED_HEIGHT = "unfolded-height", FOLDED_LONG = "folded-long";
+            UNFOLDED_HEIGHT = "unfolded-height", FOLDED_LONG = "folded-long", CHOICE = "panel",
+            ORIENTATION = "orientation", DESKTOP = "-desktop";
 
     /** The screen in use's sides its own way up, in inches; null where not known. */
     private static float[] naturalInches(Context c) {
@@ -84,6 +142,6 @@ final class DuoDisplay {
      * a quarter turn more with the inner panel shown, which is mounted so from the device.
      */
     static int deviceTurns(Context c, int pictureTurns) {
-        return onUnfoldedScreen(c) ? (pictureTurns + 1) & 3 : pictureTurns;
+        return showsInner(c) ? (pictureTurns + 1) & 3 : pictureTurns;
     }
 }
