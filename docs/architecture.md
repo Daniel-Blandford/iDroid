@@ -295,6 +295,42 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   Release modifiers before committing composed text.
   Closing the keyboard restores the previous layout. A manual layout change or loss of
   focus cancels pending text. The regular keyboard remains available without the agent.
+- **Desktop windows (Samsung DeX, Android's desktop on a monitor; `DesktopWindow.java`,
+  `DesktopShape.java`, `DesktopReshape.java`, `DesktopControls.java`).** A desktop window is
+  one on a display not the device's own (DeX or Android's desktop on a monitor); split
+  screen, picture-in-picture and a phone's pop-up windows are not. A free-form window on the
+  device's own screen (a tablet's or a Googlebook's desktop windowing) is not one yet:
+  Android has no public call for a window's mode, and it has not been tried on such a device.
+  Such a window opens in the device's shape (an iPhone portrait, a Mac 16:9) unless the
+  person resized it before; each device keeps its own size (full screen is not taken for
+  one) and its own way up, and a
+  switch to another system from Settings opens a new window in that system's size where the
+  old one was. iOS stays upright in it. The caption holds Home and App Switcher buttons for
+  the iPhone and iPad (the bottom edge's swipes, which a mouse makes badly: a press dragged
+  from the very edge, where the window resizes; a window shaped to the device is made at
+  least wide enough for them beside the caption's own buttons, `DesktopControls.captionWidth`,
+  so a first one does not hide them behind the handle), an orientation toggle for the iPhone and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop has no Auto: a turn opens
+  the window again with its picture's width and height swapped, snapped to the device's
+  shape and made smaller to fit the monitor (`DesktopShape.turned`), as an app cannot resize
+  its own window, through `DesktopReshape`'s task; full screen turns in place) and a button
+  that opens iDroid's settings for every system. Its buttons take no keyboard focus, so no
+  focus outline is drawn on them. A window filling the display hides the caption, so the
+  panel keeps the whole display: the iPhone's and iPad's buttons are then behind a small
+  handle (pulled or clicked open, closing after 5 s unused), at the edge chosen for the
+  Mac's bar (`mac_bar_edge`, top, left or right). An iPhone's or iPad's desktop window does
+  not capture the mouse, which can leave it as from any other window and reach its handle in
+  full screen: over the panel iOS's pointer is put where the cursor is (an absolute
+  position), a press is a touch there and the wheel goes in the mouse's reports without the
+  buttons. A keyboard's dormant mouse is published on its first sample there.
+- **Mac in a desktop window (`MacControls.java`).** The key bar's row moves into the middle
+  of the window's caption where it fits beside the caption's buttons, and back to the
+  pull-down bar where it does not; the pull-down handle and the keyboard button are not
+  shown while it is there. With a physical keyboard connected (any external alphabetic
+  input device, as DeX's configuration may not say), the keys it has are left out of the
+  bar: only 文, Clipboard and ⌥↔⌘ stay. A full-screen window has no caption, so its
+  settings button is on the pull-down bar instead and the panel keeps the whole height.
+  Settings can put the pull-down handle and its bar on the left or right edge instead of the
+  top (`mac_bar_edge`), the bar then a column, clear of a caption.
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.
@@ -336,8 +372,8 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   termination notifications as devices come and go. Mouse reports carry timestamped relative
   motion, an eight-button mask and both scroll axes. The registry advertises the five
   standard Android button positions, extra positions as observed, and wheel axes
-  reported by the device. The panel never turns mouse input
-  into touches; iOS handles the pointer and clicks.
+  reported by the device. Outside a desktop window (above), the panel never turns mouse
+  input into touches; iOS handles the pointer and clicks.
 - **Stylus.** What an Android stylus means is decided in one place, `PenState` (plain Java,
   `tests/android/PenStateTest.java`); `PanelView` feeds it the pen's samples and carries out
   what it says. Nothing in it is particular to one brand of pen: it reads Android's stylus

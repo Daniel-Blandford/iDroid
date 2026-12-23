@@ -61,6 +61,7 @@ final class OrientationLockSync {
     private Runnable pendingPushTask;
     private Runnable reconcileTask;
     private boolean started;
+    private volatile boolean desktop;
 
     /**
      * `orientationSettled` says whether SpringBoard has been shown the panel's orientation
@@ -409,7 +410,19 @@ final class OrientationLockSync {
         }
     }
 
+    /**
+     * Whether the panel is in a window on a desktop monitor, where the phone's rotation lock does
+     * not apply: the way up is the one chosen in the window's caption (DesktopControls), so iOS is
+     * told unlocked there. Called on the main thread.
+     */
+    void setDesktop(boolean onDesktop) {
+        if (desktop == onDesktop) return;
+        desktop = onDesktop;
+        onAndroidSettingChanged();
+    }
+
     private boolean readAndroidLocked() {
+        if (desktop) return false;
         return Settings.System.getInt(app.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 0;
     }
 
