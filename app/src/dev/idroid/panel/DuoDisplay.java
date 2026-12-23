@@ -69,10 +69,14 @@ final class DuoDisplay {
         return onDesktop(c) ? key + DESKTOP : key;
     }
 
-    /** The panel chosen to be held (DuoPanelChoice) where the app is now, Auto unless one was. */
+    /**
+     * The panel chosen to be held (DuoPanelChoice) where the app is now: Auto unless one was on
+     * the phone's own screen, the outer one unless the inner one was on a desktop display.
+     */
     static int choice(Context c) {
-        return DuoPanelChoice.parse(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        int held = DuoPanelChoice.parse(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(kept(c, CHOICE), null));
+        return onDesktop(c) ? DuoPanelChoice.desktopChoice(held) : held;  // no Auto there
     }
 
     static void setChoice(Context c, int choice) {
@@ -80,10 +84,14 @@ final class DuoDisplay {
                 .putString(kept(c, CHOICE), DuoPanelChoice.key(choice)).apply();
     }
 
-    /** Which way up the device is held by hand (DuoPanelChoice) where the app is now, Auto unless chosen. */
+    /**
+     * Which way up the device is held by hand (DuoPanelChoice) where the app is now: Auto unless
+     * chosen on the phone's own screen, Portrait unless chosen on a desktop display.
+     */
     static int orientation(Context c) {
-        return DuoPanelChoice.parseOrientation(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        int held = DuoPanelChoice.parseOrientation(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(kept(c, ORIENTATION), null));
+        return onDesktop(c) ? DuoPanelChoice.desktopOrientation(held) : held;  // no Auto-rotate there
     }
 
     static void setOrientation(Context c, int orientation) {

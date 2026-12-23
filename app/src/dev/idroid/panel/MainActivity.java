@@ -400,6 +400,7 @@ public final class MainActivity extends Activity {
         }
         setContentView(root);
         if (duoControls != null) duoControls.attached();
+        if (device == Device.DUO) panel.windowModeChanged();  // a desktop window's mouse is not captured
         if (device == Device.PHONE && hasPip(this)) panel.onLayout(this::updatePip);
         if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
         applyImmersiveMode();
@@ -572,20 +573,6 @@ public final class MainActivity extends Activity {
             if (!e.isCanceled()) link.tapReturn();
             return true;
         }
-    }
-
-    /** Listed in Android's keyboard shortcuts (Meta+/): an iPhone Duo's panel choice. */
-    @Override
-    public void onProvideKeyboardShortcuts(java.util.List<android.view.KeyboardShortcutGroup> data,
-            android.view.Menu menu, int deviceId) {
-        super.onProvideKeyboardShortcuts(data, menu, deviceId);
-        if (duoControls == null) return;
-        android.view.KeyboardShortcutGroup g = new android.view.KeyboardShortcutGroup(getString(R.string.duo_panel_title));
-        g.addItem(new android.view.KeyboardShortcutInfo(getString(R.string.duo_panel_shortcut), KeyEvent.KEYCODE_D,
-                KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON));
-        g.addItem(new android.view.KeyboardShortcutInfo(getString(R.string.duo_orientation_shortcut), KeyEvent.KEYCODE_R,
-                KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON));
-        data.add(g);
     }
 
     @Override
@@ -999,6 +986,22 @@ public final class MainActivity extends Activity {
                 || (macControls != null && (macControls.isBarOpen() || macControls.isBlackedOut()));
         performance.sync(hidden);
     }
+
+    /** Listed in Android's keyboard shortcuts (Meta+/): an iPhone Duo's panel choice. */
+    @Override
+    public void onProvideKeyboardShortcuts(java.util.List<android.view.KeyboardShortcutGroup> data,
+            android.view.Menu menu, int deviceId) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId);
+        if (duoControls == null) return;
+        android.view.KeyboardShortcutGroup g = new android.view.KeyboardShortcutGroup(getString(R.string.duo_panel_title));
+        boolean desktop = DuoDisplay.onDesktop(this);  // no Auto there (DuoPanelChoice)
+        g.addItem(new android.view.KeyboardShortcutInfo(getString(desktop ? R.string.duo_panel_shortcut_desktop
+                : R.string.duo_panel_shortcut), KeyEvent.KEYCODE_D, KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON));
+        g.addItem(new android.view.KeyboardShortcutInfo(getString(desktop ? R.string.duo_orientation_shortcut_desktop
+                : R.string.duo_orientation_shortcut), KeyEvent.KEYCODE_R, KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON));
+        data.add(g);
+    }
+
     @Override
     public void onPictureInPictureModeChanged(boolean small, android.content.res.Configuration config) {
         super.onPictureInPictureModeChanged(small, config);
@@ -1079,10 +1082,28 @@ public final class MainActivity extends Activity {
         if (duoControls != null) duoControls.nextOrientation();
     }
 
-    @Override
-    public void onMultiWindowModeChanged(boolean multiWindow, Configuration newConfig) {
-        super.onMultiWindowModeChanged(multiWindow, newConfig);
-        if (duoControls != null) duoControls.windowChanged();
+    /**
+     * Opens this window again at bounds, and closes this one (DuoControls.reshape). Through a
+     * step of its own task (DesktopReshape): a window this one starts would be in its task,
+     * closed with it; and desktop mode gives a window opened as another of the app's closes (a
+     * trampoline) that window's bounds, whatever it asks for, so the bounds go on this first
+     * step, which the window opened from it then inherits.
+     */
+    void openAgainAt(android.graphics.Rect bounds) {
+        android.content.Intent step = new android.content.Intent(this, DesktopReshape.class)
+                .putExtra(DesktopReshape.INTENT, new android.content.Intent(this, MainActivity.class))
+                .putExtra(DesktopReshape.BOUNDS, bounds)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        android.app.ActivityOptions o = android.app.ActivityOptions.makeBasic().setLaunchBounds(bounds);
+        if (Build.VERSION.SDK_INT >= 30 && getDisplay() != null) o.setLaunchDisplayId(getDisplay().getDisplayId());
+        try {
+            startActivity(step, o.toBundle());
+        } catch (RuntimeException e) {
+            android.util.Log.w("iDroid", "desktop window not opened again", e);
+            return;
+        }
+        android.util.Log.i("iDroid", "desktop window opened again as " + bounds);
+        finishAndRemoveTask();
     }
 
     @Override
@@ -1091,7 +1112,13 @@ public final class MainActivity extends Activity {
         if (link != null) link.refreshDisplayRotation();
         if (motionLink != null) motionLink.refreshDisplay(this);
         syncMacDisplay();
-        if (duoControls != null) duoControls.displayChanged();
+        // It may have moved display, or become or stopped being a desktop or split-screen window
+        // (a change of windowing mode is a change of the window's size, so it comes here too).
+        if (duoControls != null) {
+            duoControls.displayChanged();
+            duoControls.windowChanged();
+        }
+        if (duoControls != null && panel != null) panel.windowModeChanged();
         followDuoFold();
         if (newConfig.densityDpi != lastDensityDpi) {
             lastDensityDpi = newConfig.densityDpi;

@@ -29,6 +29,65 @@ final class DuoPanelChoice {
         return (validTurn(orientation) + 1) % TURN_KEYS.length;
     }
 
+    /**
+     * On a desktop display there is no Auto-rotate: a monitor does not turn, and a window's
+     * shape is what its person made it, so it says nothing of how the device is held. The
+     * device is held Portrait there until chosen otherwise.
+     */
+    static int desktopOrientation(int orientation) {
+        return validTurn(orientation) == LANDSCAPE ? LANDSCAPE : PORTRAIT;
+    }
+
+    /**
+     * On a desktop display there is no Auto panel either: there is no fold to follow there, so
+     * a panel is always held, the outer one until the inner one is chosen.
+     */
+    static int desktopChoice(int choice) {
+        return valid(choice) == INNER ? INNER : OUTER;
+    }
+
+    /** Outer and Inner in turn: a desktop display's (desktopChoice). */
+    static int nextDesktop(int choice) {
+        return desktopChoice(choice) == OUTER ? INNER : OUTER;
+    }
+
+    /** Portrait and Landscape in turn: a desktop display's (desktopOrientation). */
+    static int nextDesktopOrientation(int orientation) {
+        return desktopOrientation(orientation) == PORTRAIT ? LANDSCAPE : PORTRAIT;
+    }
+
+    /** The most of a monitor's height (and width) a window is made to take (window). */
+    static final float MAX_FILL = 0.85f;
+
+    /**
+     * Where a desktop window at window ({left, top, right, bottom}, its caption `caption` high
+     * above the picture) goes when the picture's shape changes to `aspect` (width over height):
+     * a new panel or way up. turned: the device was turned, so the picture's width and height
+     * swap first. The picture keeps its longer side, takes the new shape, is made to fit within
+     * MAX_FILL of monitor ({left, top, right, bottom}), and keeps its top-left corner where that
+     * stays on the monitor. Null where nothing is known to work it out from.
+     */
+    static int[] window(int[] window, int caption, float aspect, boolean turned, int[] monitor) {
+        int pw = window[2] - window[0], ph = window[3] - window[1] - caption;
+        int mw = monitor[2] - monitor[0], mh = monitor[3] - monitor[1];
+        if (pw <= 0 || ph <= 0 || mw <= 0 || mh <= caption || !(aspect > 0f)) return null;
+        int width = turned ? ph : pw, height = turned ? pw : ph;
+        int longer = Math.max(width, height);
+        if (aspect >= 1f) {
+            width = longer;
+            height = Math.max(1, Math.round(longer / aspect));
+        } else {
+            height = longer;
+            width = Math.max(1, Math.round(longer * aspect));
+        }
+        float fit = Math.min(1f, Math.min(mw * MAX_FILL / width, (mh * MAX_FILL - caption) / height));
+        width = Math.max(1, Math.round(width * fit));
+        height = Math.max(1, Math.round(height * fit)) + caption;
+        int left = Math.max(monitor[0], Math.min(window[0], monitor[2] - width));
+        int top = Math.max(monitor[1], Math.min(window[1], monitor[3] - height));
+        return new int[] {left, top, left + width, top + height};
+    }
+
     static String orientationKey(int orientation) {
         return TURN_KEYS[validTurn(orientation)];
     }
