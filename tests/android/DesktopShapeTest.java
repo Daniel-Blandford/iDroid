@@ -181,6 +181,18 @@ public final class DesktopShapeTest {
         if (DesktopShape.heldTo(DesktopShape.MASK_PORTRAIT) != P) throw new AssertionError("portrait only");
         if (DesktopShape.heldTo(DesktopShape.MASK_PORTRAIT | DesktopShape.MASK_UPSIDE_DOWN) != P) throw new AssertionError("portrait both ways");
         if (DesktopShape.heldTo(DesktopShape.MASK_LANDSCAPE_LEFT | DesktopShape.MASK_LANDSCAPE_RIGHT) != L) throw new AssertionError("landscape only");
+        // The device's own screen: Android turns only the ways the screen in front allows.
+        int fu = DesktopShape.SCREEN_FULL_USER, fs = DesktopShape.SCREEN_FULL_SENSOR;
+        int all = DesktopShape.MASK_PORTRAIT | DesktopShape.MASK_UPSIDE_DOWN | DesktopShape.MASK_LANDSCAPE_LEFT | DesktopShape.MASK_LANDSCAPE_RIGHT;
+        int sides = DesktopShape.MASK_LANDSCAPE_LEFT | DesktopShape.MASK_LANDSCAPE_RIGHT;
+        if (DesktopShape.screenFor(fu, DesktopShape.MASK_PORTRAIT) != DesktopShape.SCREEN_PORTRAIT) throw new AssertionError("home screen");
+        if (DesktopShape.screenFor(fs, DesktopShape.MASK_PORTRAIT | DesktopShape.MASK_UPSIDE_DOWN) != DesktopShape.SCREEN_SENSOR_PORTRAIT) throw new AssertionError("portrait both ways");
+        if (DesktopShape.screenFor(fu, sides) != DesktopShape.SCREEN_USER_LANDSCAPE) throw new AssertionError("landscape only");
+        if (DesktopShape.screenFor(fs, DesktopShape.MASK_LANDSCAPE_RIGHT) != DesktopShape.SCREEN_SENSOR_LANDSCAPE) throw new AssertionError("one side");
+        if (DesktopShape.screenFor(fu, DesktopShape.MASK_PORTRAIT | sides) != DesktopShape.SCREEN_USER) throw new AssertionError("all but upside down");
+        if (DesktopShape.screenFor(fu, all) != fu) throw new AssertionError("every way");
+        if (DesktopShape.screenFor(fu, -1) != fu || DesktopShape.screenFor(fu, 0) != fu) throw new AssertionError("not known");
+        if (DesktopShape.screenFor(DesktopShape.SCREEN_PORTRAIT, sides) != DesktopShape.SCREEN_PORTRAIT) throw new AssertionError("a lock kept");
         if (DesktopShape.heldTo(DesktopShape.MASK_LANDSCAPE_RIGHT) != L) throw new AssertionError("landscape right only");
         if (DesktopShape.heldTo(30) != -1 || DesktopShape.heldTo(26) != -1) throw new AssertionError("all, all but upside down");
         if (DesktopShape.heldTo(-1) != -1 || DesktopShape.heldTo(0) != -1) throw new AssertionError("not known");

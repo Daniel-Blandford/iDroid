@@ -267,7 +267,10 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   tablet's lock is lifted first and set once SpringBoard faces the panel's way, after iOS
   confirmed the lift and, when it is not upright, the panel has re-sent its orientation (again
   if it went while the lock held), and iPadOS's own lock is put back
-  so after a respring and for an app process that finds iOS running), and with no lock screen the side
+  so after a respring and for an app process that finds iOS running; and while auto-rotate is
+  on, the window turns only the ways the screen in front allows, as SpringBoard reports them
+  (`DesktopShape.screenFor`, `InterfaceOrientation`), so a portrait-only Home Screen stays
+  still when the device turns), and with no lock screen the side
   button does not lock (tapping wakes the panel if iOS turns it off). Edge swipes forward
   directly to iOS (Home, Control Center); Android briefly overlays system bars when a swipe
   starts at an edge.

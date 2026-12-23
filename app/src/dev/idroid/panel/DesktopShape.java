@@ -163,6 +163,34 @@ final class DesktopShape {
     static final int MASK_PORTRAIT = 1 << 1, MASK_UPSIDE_DOWN = 1 << 2, MASK_LANDSCAPE_RIGHT = 1 << 3,
             MASK_LANDSCAPE_LEFT = 1 << 4;
 
+    // ActivityInfo.SCREEN_ORIENTATION_*, as numbers: this class is tested without Android's classes.
+    static final int SCREEN_PORTRAIT = 1, SCREEN_USER = 2, SCREEN_SENSOR = 4, SCREEN_SENSOR_LANDSCAPE = 6,
+            SCREEN_SENSOR_PORTRAIT = 7, SCREEN_REVERSE_PORTRAIT = 9, SCREEN_FULL_SENSOR = 10,
+            SCREEN_USER_LANDSCAPE = 11, SCREEN_USER_PORTRAIT = 12, SCREEN_FULL_USER = 13;
+
+    /**
+     * The orientation to ask Android for on the device's own screen, where the window turns with
+     * the device: requested, which turns every way (SCREEN_FULL_SENSOR, SCREEN_FULL_USER), kept
+     * to the ways the screen in front allows (allowed, a UIInterfaceOrientationMask; 0 or less:
+     * not known). Android turning the window a way iOS cannot plays its rotation for nothing,
+     * the picture turned back inside it, where an iPhone's portrait-only Home Screen stays still.
+     * Any other request (the rotation lock's) as it is.
+     */
+    static int screenFor(int requested, int allowed) {
+        if (allowed <= 0 || (requested != SCREEN_FULL_SENSOR && requested != SCREEN_FULL_USER)) return requested;
+        boolean sensor = requested == SCREEN_FULL_SENSOR;
+        boolean up = (allowed & MASK_PORTRAIT) != 0, down = (allowed & MASK_UPSIDE_DOWN) != 0;
+        boolean side = (allowed & (MASK_LANDSCAPE_LEFT | MASK_LANDSCAPE_RIGHT)) != 0;
+        if (!side && !up && !down) return requested;
+        if (!side) {
+            if (up && down) return sensor ? SCREEN_SENSOR_PORTRAIT : SCREEN_USER_PORTRAIT;
+            return up ? SCREEN_PORTRAIT : SCREEN_REVERSE_PORTRAIT;
+        }
+        if (!up && !down) return sensor ? SCREEN_SENSOR_LANDSCAPE : SCREEN_USER_LANDSCAPE;
+        if (!down) return sensor ? SCREEN_SENSOR : SCREEN_USER;  // all but upside down, as Android's sensor has it
+        return requested;
+    }
+
     /**
      * The quarter turns the picture is shown at in a desktop window shaped `orientation`: as
      * iOS's interface is turned (interfaceTurns) where that fits the window's shape, so

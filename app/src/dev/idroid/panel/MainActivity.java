@@ -519,6 +519,7 @@ public class MainActivity extends Activity {
             interfaceOrientation = new InterfaceOrientation(device.home(this));
             panel.setInterfaceOrientation(interfaceOrientation);
             interfaceOrientation.onChange(() -> {
+                syncRequestedOrientation();  // the device's own screen: what the screen in front allows
                 volumeHandler.removeCallbacks(followInterface);
                 volumeHandler.postDelayed(followInterface, FOLLOW_DELAY_MS);
             });
@@ -1435,6 +1436,8 @@ public class MainActivity extends Activity {
 
     private void applyRequestedOrientation(int orientation) {
         if (watch || mac || isFinishing() || isDestroyed() || isInPictureInPictureMode()) return;
+        InterfaceOrientation io = interfaceOrientation;
+        if (io != null && !DesktopWindow.onDesktop(this)) orientation = DesktopShape.screenFor(orientation, io.allowed());
         if (orientation != appliedOrientation) {
             appliedOrientation = orientation;
             panel.setPortraitLocked(orientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
