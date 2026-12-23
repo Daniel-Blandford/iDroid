@@ -141,8 +141,75 @@ final class DesktopControls {
      */
     static int orientation(Context c, Device device) {
         if (!turns(device)) return DesktopShape.PORTRAIT;
+        synchronized (DesktopControls.class) {
+            if (followedDevice == device && followed >= 0) return followed;
+        }
+        return chosen(c, device);
+    }
+
+    /**
+     * The way the device is held on desktop monitors, as iOS is told: the way chosen, which an
+     * app turning the window (follow) does not change, but a screen holding it one way does.
+     */
+    static int held(Context c) {
+        Device device = Device.current(c);
+        return turns(device) ? chosen(c, device) : DesktopShape.PORTRAIT;
+    }
+
+    private static int chosen(Context c, Device device) {
         return DesktopShape.parse(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(orientationKey(device), null));
+    }
+
+    /**
+     * The way the front app has turned the window to for the time being (DesktopShape.follow),
+     * and for which device; -1 for none. For the process, not saved: the window is opened again
+     * turned as a new activity, and a new start is the way chosen.
+     */
+    private static Device followedDevice;
+    private static int followed = -1;
+    /** What the screen in front allows (InterfaceOrientation.allowed), and for which device. */
+    private static Device allowedDevice;
+    private static int allowed = -1;
+
+    /** The orientations the screen in front of device's allows now; -1: not known. */
+    static synchronized void allowed(Device device, int mask) {
+        allowedDevice = device;
+        allowed = mask;
+    }
+
+    /** The way the screen in front holds device to (DesktopShape.heldTo); -1: none, or not known. */
+    private static synchronized int heldTo(Device device) {
+        return allowedDevice == device ? DesktopShape.heldTo(allowed) : -1;
+    }
+
+    private static synchronized boolean allowedKnown(Device device) {
+        return allowedDevice == device && allowed > 0;
+    }
+
+    /**
+     * iOS's interface is turned (InterfaceOrientation.turns) in a desktop window of device's:
+     * true when the window is now to be turned another way. A screen that holds the device one
+     * way (heldTo: a portrait-only Home Screen, a landscape-only game) makes that the way chosen,
+     * as a phone turned for it stays turned: the next app opens that way up until another way is
+     * chosen. An app turning its interface otherwise turns the window for as long as it does
+     * (DesktopShape.follow), the way chosen not changed.
+     */
+    static synchronized boolean follow(Context c, Device device, int interfaceTurns) {
+        if (!turns(device)) return false;
+        int chosen = chosen(c, device), to = heldTo(device);
+        int now = followedDevice == device ? followed : -1;
+        int shapeBefore = now >= 0 ? now : chosen;
+        if (to >= 0 && to != chosen) {
+            c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(orientationKey(device), DesktopShape.key(to)).apply();
+            chosen = to;
+            now = -1;  // the way the app turned it to is now the way chosen
+        }
+        int next = DesktopShape.follow(chosen, now, interfaceTurns);
+        followedDevice = next >= 0 ? device : null;
+        followed = next;
+        return (next >= 0 ? next : chosen) != shapeBefore;
     }
 
     private static String orientationKey(Device device) {
@@ -344,6 +411,11 @@ final class DesktopControls {
         c.setSystemBarsAppearance(flag, flag);
     }
 
+    /** The window was turned for the front app (follow): the orientation button shows it. */
+    void followed() {
+        if (turn != null) showChoice();
+    }
+
     /** The window may have moved display, or become or stopped being a desktop one. */
     void windowChanged() {
         attached();
@@ -385,11 +457,15 @@ final class DesktopControls {
         if (e.getAction() != KeyEvent.ACTION_DOWN || !e.isCtrlPressed() || !e.isAltPressed()
                 || e.isMetaPressed() || e.isShiftPressed() || !DesktopWindow.onDesktop(activity)) return false;
         keyDown = true;
-        if (e.getRepeatCount() == 0) choose(DesktopShape.next(orientation(activity, device)), true);
+        if (e.getRepeatCount() == 0 && !held()) choose(DesktopShape.next(chosen(activity, device)), true);
         return true;
     }
 
     private void choose(int orientation, boolean say) {
+        synchronized (DesktopControls.class) {
+            followedDevice = null;  // a way chosen by hand is the way, whatever the app did
+            followed = -1;
+        }
         activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(orientationKey(device), DesktopShape.key(orientation)).apply();
         if (turn != null) showChoice();
@@ -412,7 +488,9 @@ final class DesktopControls {
             // from the very edge, where a desktop window resizes): Home, and the app switcher.
             say(control(R.drawable.nav_home, v -> activity.iosHome()), R.string.desktop_home);
             say(control(R.drawable.ic_tray_switcher, v -> activity.iosAppSwitcher()), R.string.nav_switcher);
-            turn = control(0, v -> choose(DesktopShape.next(orientation(activity, device)), false));
+            turn = control(0, v -> {
+                if (!held()) choose(DesktopShape.next(chosen(activity, device)), false);
+            });
         }
         ImageView settings = control(R.drawable.nav_settings, v -> openSettings());
         String says = activity.getString(R.string.desktop_settings);
@@ -478,11 +556,29 @@ final class DesktopControls {
     }
 
     /** The orientation button shows the way the device is held, and says what a click does. */
+    /**
+     * The screen in front holds the device one way (an app allowing only portrait or only
+     * landscape, an iPhone's Home Screen), as SpringBoard says: the button shows that way,
+     * greyed, and turns nothing until it lets go. Where SpringBoard has not said, an app holding
+     * the window the other way from the one chosen (DesktopShape.follow) is taken for one.
+     */
+    private boolean held() {
+        if (allowedKnown(device)) return heldTo(device) >= 0;
+        return orientation(activity, device) != chosen(activity, device);
+    }
+
+    /** The way chosen, which the button turns on from; or the way the screen holds it (held). */
     private void showChoice() {
-        int now = orientation(activity, device), next = DesktopShape.next(now);
-        turn.setImageResource(ICONS[now]);
-        String says = activity.getString(R.string.desktop_orientation_turn,
-                activity.getString(LABELS[now]), activity.getString(LABELS[next]));
+        int now = chosen(activity, device), next = DesktopShape.next(now), shown = orientation(activity, device);
+        boolean held = held();
+        int to = heldTo(device);
+        if (held && to >= 0) shown = to;
+        turn.setImageResource(ICONS[shown]);
+        turn.setAlpha(held ? 0.38f : 1f);
+        String says = held
+                ? activity.getString(R.string.desktop_orientation_held, activity.getString(LABELS[shown]))
+                : activity.getString(R.string.desktop_orientation_turn,
+                        activity.getString(LABELS[now]), activity.getString(LABELS[next]));
         turn.setContentDescription(says);
         turn.setTooltipText(says);
     }

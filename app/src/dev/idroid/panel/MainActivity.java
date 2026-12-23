@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private DesktopControls desktopControls;  // a desktop monitor's window's controls: settings, orientation
     private HomeReady homeReady;
     private OrientationLockSync orientationLock;
+    private InterfaceOrientation interfaceOrientation;
     private int appliedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private DisplayManager displayManager;
     private android.os.PowerManager powerManager;
@@ -499,6 +500,14 @@ public class MainActivity extends Activity {
         panel = new PanelView(this);
         if (phone) getSharedPreferences("panel", MODE_PRIVATE)
                 .registerOnSharedPreferenceChangeListener(lockPrefChanged);
+        if (!tv && !watch && device != Device.MAC) {
+            interfaceOrientation = new InterfaceOrientation(device.home(this));
+            panel.setInterfaceOrientation(interfaceOrientation);
+            interfaceOrientation.onChange(() -> {
+                volumeHandler.removeCallbacks(followInterface);
+                volumeHandler.postDelayed(followInterface, FOLLOW_DELAY_MS);
+            });
+        }
         if (orientationLock != null) {
             panel.onOrientationResynced(orientationLock::onOrientationSettled);
             applyRequestedOrientation(orientationLock.initialRequestedOrientation());
@@ -612,7 +621,7 @@ public class MainActivity extends Activity {
 
     /** iOS's app switcher, from a desktop window's caption (DesktopControls). */
     void iosAppSwitcher() {
-        if (panel != null) panel.appSwitcher();
+        if (panel != null) panel.switcherByHome();
     }
 
     private void backWithoutGesture() {
@@ -1357,6 +1366,29 @@ public class MainActivity extends Activity {
         desktopChanged();
     }
 
+    /**
+     * How long iOS's interface is to stay turned before a desktop window follows it: past the
+     * half turn of an app opening or closing, so a passing one does not turn the window.
+     */
+    private static final long FOLLOW_DELAY_MS = 500;
+
+    /** iOS's interface was turned: a desktop window follows an app that turned it (DesktopShape.follow). */
+    private final Runnable followInterface = () -> {
+        InterfaceOrientation io = this.interfaceOrientation;
+        Device device = this.windowDevice;
+        if (io == null || device == null || isFinishing() || isDestroyed() || !DesktopWindow.onDesktop(this)) return;
+        DesktopControls.allowed(device, io.allowed());
+        if (!DesktopControls.follow(this, device, io.turns())) {
+            if (desktopControls != null) desktopControls.followed();  // what the screen allows may have changed
+            // The same shape, but the picture may turn in it (landscape left and right, upside down).
+            if (panel != null) panel.desktopOrientationChanged();
+            return;
+        }
+        android.util.Log.i("iDroid", "desktop window follows iOS turned " + io.turns() + ", allowed " + io.allowed());
+        if (desktopControls != null) desktopControls.followed();
+        desktopOrientationChanged();
+    };
+
     /** The orientation chosen on a desktop monitor (DesktopControls): the picture turns with it. */
     private void desktopOrientationChanged() {
         // A window opened again at the new way up's size, where it can be (DesktopWindow.turned).
@@ -1611,6 +1643,7 @@ public class MainActivity extends Activity {
         registerLockReceiver();
         refreshPowerState();
         if (orientationLock != null) orientationLock.start();
+        if (interfaceOrientation != null) interfaceOrientation.start();
         android.view.Display startDisplay = currentDisplay();
         lastDisplayRotationState = displayRotationState(startDisplay);
         if (panel != null && !mac && !watch) panel.syncRotation();
@@ -1992,6 +2025,8 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 29) unregisterThermalListener();
         lastDisplayRotationState = -1;
         if (orientationLock != null) orientationLock.stop();
+        if (interfaceOrientation != null) interfaceOrientation.stop();
+        volumeHandler.removeCallbacks(followInterface);
         if (camera != null) camera.pause();
         if (haptics != null) { haptics.close(); haptics = null; }
         volumeHandler.removeCallbacks(volumePoll);

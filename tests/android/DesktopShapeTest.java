@@ -65,6 +65,11 @@ public final class DesktopShapeTest {
             throw new AssertionError("turned " + java.util.Arrays.toString(t));
         int[] back = DesktopShape.turned(t, 40, upright, screen);
         if (back[2] - back[0] != 414 || back[3] - back[1] != 935) throw new AssertionError("turned back " + java.util.Arrays.toString(back));
+        // A window taller than 85% of the monitor but on it turns and comes back the same size.
+        float tall = 585f / 1269;
+        t = DesktopShape.turned(new int[] {1285, 56, 1870, 1365}, 40, 1 / tall, screen);
+        back = DesktopShape.turned(t, 40, tall, screen);
+        if (!java.util.Arrays.equals(back, new int[] {1285, 56, 1870, 1365})) throw new AssertionError("round trip " + java.util.Arrays.toString(t) + " " + java.util.Arrays.toString(back));
         // A picture not of the device's shape (800x800) turned: the device's, its longer side kept.
         t = DesktopShape.turned(new int[] {100, 100, 900, 940}, 40, 1 / upright, screen);
         if (t[2] - t[0] != 800 || t[3] - t[1] != 40 + Math.round(800 * upright))
@@ -94,6 +99,58 @@ public final class DesktopShapeTest {
         // A landscape window is the upright shape turned.
         if (Math.abs(DesktopShape.aspect(IPHONE, DesktopShape.LANDSCAPE) - 1 / IPHONE) > 1e-4f) throw new AssertionError("turned");
         if (DesktopShape.aspect(IPHONE, DesktopShape.PORTRAIT) != IPHONE) throw new AssertionError("upright");
+        // An absolute pointer over a landscape window (the panel shown a quarter turn round).
+        float[] at = new float[2];
+        int w = DesktopShape.turns(DesktopShape.LANDSCAPE);
+        // An iPad (or an app) turned with the window: as it is.
+        DesktopShape.pointer(0.25f, 0.75f, w, DesktopShape.interfaceTurns(3), at);
+        if (at[0] != 0.25f || at[1] != 0.75f) throw new AssertionError("turned with the window " + at[0] + "," + at[1]);
+        // An iPhone's Home Screen, upright in the window on its side: turned to the panel, as a touch is.
+        DesktopShape.pointer(0.25f, 0.75f, w, DesktopShape.interfaceTurns(1), at);
+        if (at[0] != 0.25f || at[1] != 0.25f) throw new AssertionError("upright in a turned window " + at[0] + "," + at[1]);
+        // The window's right edge is the upright panel's top.
+        DesktopShape.pointer(1f, 0.5f, w, DesktopShape.interfaceTurns(1), at);
+        if (at[0] != 0.5f || at[1] != 1f) throw new AssertionError("right edge " + at[0] + "," + at[1]);
+        // iOS turned the other way round from the window: half a turn.
+        DesktopShape.pointer(0.25f, 0.75f, w, DesktopShape.interfaceTurns(4), at);
+        if (at[0] != 0.75f || at[1] != 0.25f) throw new AssertionError("other landscape " + at[0] + "," + at[1]);
+        // A portrait window over an upright interface, and nothing known: as it is.
+        DesktopShape.pointer(0.25f, 0.75f, 0, DesktopShape.interfaceTurns(1), at);
+        if (at[0] != 0.25f || at[1] != 0.75f) throw new AssertionError("portrait " + at[0] + "," + at[1]);
+        DesktopShape.pointer(0.25f, 0.75f, w, DesktopShape.interfaceTurns(0), at);
+        if (at[0] != 0.25f || at[1] != 0.75f) throw new AssertionError("unknown " + at[0] + "," + at[1]);
+        if (DesktopShape.interfaceTurns(7) != -1) throw new AssertionError("bad report");
+        // A Portrait window follows an app that turns iOS on its side, and comes back after it.
+        int P = DesktopShape.PORTRAIT, L = DesktopShape.LANDSCAPE;
+        if (DesktopShape.follow(P, -1, DesktopShape.interfaceTurns(3)) != L) throw new AssertionError("follows landscape right");
+        if (DesktopShape.follow(P, -1, DesktopShape.interfaceTurns(4)) != L) throw new AssertionError("follows landscape left");
+        if (DesktopShape.follow(P, L, DesktopShape.interfaceTurns(3)) != L) throw new AssertionError("stays while the app does");
+        if (DesktopShape.follow(P, L, DesktopShape.interfaceTurns(1)) != -1) throw new AssertionError("comes back");
+        if (DesktopShape.follow(P, -1, DesktopShape.interfaceTurns(1)) != -1) throw new AssertionError("upright stays");
+        if (DesktopShape.follow(P, -1, DesktopShape.interfaceTurns(2)) != -1) throw new AssertionError("upside down stays");
+        if (DesktopShape.follow(P, L, DesktopShape.interfaceTurns(2)) != -1) throw new AssertionError("upside down is upright's shape");
+        if (DesktopShape.follow(L, -1, DesktopShape.interfaceTurns(2)) != P) throw new AssertionError("upside down in landscape");
+        if (DesktopShape.follow(L, -1, DesktopShape.interfaceTurns(4)) != -1) throw new AssertionError("landscape left is landscape");
+        // The picture turns as iOS is, where it fits the window's shape: always the right way up.
+        if (DesktopShape.pictureTurns(L, DesktopShape.interfaceTurns(3)) != 1) throw new AssertionError("picture landscape right");
+        if (DesktopShape.pictureTurns(L, DesktopShape.interfaceTurns(4)) != 3) throw new AssertionError("picture landscape left");
+        if (DesktopShape.pictureTurns(P, DesktopShape.interfaceTurns(2)) != 2) throw new AssertionError("picture upside down");
+        if (DesktopShape.pictureTurns(P, DesktopShape.interfaceTurns(3)) != 0) throw new AssertionError("picture before the window turns");
+        if (DesktopShape.pictureTurns(L, -1) != 1) throw new AssertionError("picture unknown");
+        // A Landscape window follows an app that keeps iOS upright (an iPhone's Home Screen), and comes back.
+        if (DesktopShape.follow(L, -1, DesktopShape.interfaceTurns(1)) != P) throw new AssertionError("follows portrait");
+        if (DesktopShape.follow(L, P, DesktopShape.interfaceTurns(1)) != P) throw new AssertionError("stays upright");
+        if (DesktopShape.follow(L, P, DesktopShape.interfaceTurns(3)) != -1) throw new AssertionError("comes back to landscape");
+        if (DesktopShape.follow(L, -1, DesktopShape.interfaceTurns(3)) != -1) throw new AssertionError("landscape stays");
+        // What the screen in front allows: one way only holds it there; both, or nothing known, none.
+        if (DesktopShape.heldTo(DesktopShape.MASK_PORTRAIT) != P) throw new AssertionError("portrait only");
+        if (DesktopShape.heldTo(DesktopShape.MASK_PORTRAIT | DesktopShape.MASK_UPSIDE_DOWN) != P) throw new AssertionError("portrait both ways");
+        if (DesktopShape.heldTo(DesktopShape.MASK_LANDSCAPE_LEFT | DesktopShape.MASK_LANDSCAPE_RIGHT) != L) throw new AssertionError("landscape only");
+        if (DesktopShape.heldTo(DesktopShape.MASK_LANDSCAPE_RIGHT) != L) throw new AssertionError("landscape right only");
+        if (DesktopShape.heldTo(30) != -1 || DesktopShape.heldTo(26) != -1) throw new AssertionError("all, all but upside down");
+        if (DesktopShape.heldTo(-1) != -1 || DesktopShape.heldTo(0) != -1) throw new AssertionError("not known");
+        // Nothing known changes nothing.
+        if (DesktopShape.follow(P, L, -1) != L || DesktopShape.follow(P, -1, -1) != -1) throw new AssertionError("unknown");
         // Nothing to go by.
         if (DesktopShape.shaped(new int[] {0, 0, 0, 0}, 0, IPHONE, MONITOR) != null) throw new AssertionError("empty");
     }
