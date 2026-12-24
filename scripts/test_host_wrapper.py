@@ -114,6 +114,7 @@ EXPECTED_HOST_ORDER = [
     "mmaptailtest",
     "workqueue_pending",
     "sandboxtest",
+    "sbpltest",
     "owncontainertest",
     "keventactivetest",
     "fseventsidtest",
