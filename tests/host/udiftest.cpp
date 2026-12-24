@@ -67,14 +67,14 @@ static void test_formats() {
   check("no plist: not recognized", di::udif_format("").empty());
   check("no blkx: not recognized", di::udif_format(plist("")).empty());
   check("not a mish table: not recognized",
-        di::udif_format(plist("<dict><data>" + b64(std::string(0x100, 'x')) + "</data></dict>")).empty());
+        di::udif_format(plist("<dict><key>Data</key><data>" + b64(std::string(0x100, 'x')) + "</data></dict>")).empty());
   check("cut table: not recognized", di::udif_format(plist(entry({1, 2}, 9))).empty());
   check("empty table: not recognized", di::udif_format(plist(entry({}, 0))).empty());
   check("unclosed data: not recognized", di::udif_format("<data>bWlzaA==").empty());
   check("whole then cut: not recognized", di::udif_format(plist(entry({1}) + entry({1, 2}, 9))).empty());
   check("cut then whole: not recognized", di::udif_format(plist(entry({1, 2}, 9) + entry({1}))).empty());
   check("compressed then cut: not recognized", di::udif_format(plist(entry({0x80000005}) + entry({1}, 7))).empty());
-  check("short mish: not recognized", di::udif_format(plist("<dict><data>" + b64("mish" + std::string(20, '\0')) + "</data></dict>")).empty());
+  check("short mish: not recognized", di::udif_format(plist("<dict><key>Data</key><data>" + b64("mish" + std::string(20, '\0')) + "</data></dict>")).empty());
   check("raw then compressed: the compression", di::udif_format(plist(entry({1}) + entry({0x80000007}))) == "ULFO");
   check("compressed then a cut header: not recognized",
         di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><data>" + b64("mis") + "</data></dict>")).empty());
@@ -84,6 +84,10 @@ static void test_formats() {
         di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><data/></dict>")).empty());
   check("compressed then an entry with no Data value: not recognized",
         di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><string>x</string></dict>")).empty());
+  check("compressed then an entry with no Data key: not recognized",
+        di::udif_format(plist(entry({0x80000005}) + "<dict><key>Name</key><string>x</string></dict>")).empty());
+  check("compressed then an empty entry: not recognized",
+        di::udif_format(plist(entry({0x80000005}) + "<dict/>")).empty());
   check("no blkx key: not recognized", di::udif_format("<plist><dict>" + entry({1}) + "</dict></plist>").empty());
   check("unclosed blkx array: not recognized",
         di::udif_format("<plist><dict><key>blkx</key><array>" + entry({1})).empty());
