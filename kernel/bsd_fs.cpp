@@ -2023,6 +2023,7 @@ int list_volumes(AttachedVolume* out, int cap) {
     AttachedVolume& a = out[n++];
     snprintf(a.on, sizeof a.on, "%s", v.on);
     snprintf(a.image, sizeof a.image, "%s", v.image);
+    snprintf(a.name, sizeof a.name, "%s", v.name);
     a.fsid = v.fsid;
     a.size = v.size;
   }
