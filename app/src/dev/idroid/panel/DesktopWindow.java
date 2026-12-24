@@ -135,7 +135,7 @@ final class DesktopWindow {
             int t = Math.max(max.top, Math.min(bounds.top, max.bottom - h));
             return new Rect(l, t, l + w, t + h);
         }
-        Rect to = shaped(a, now, p, bounds, max, DesktopShape.aspect(device.aspect, orientation),
+        Rect to = shaped(a, now, p, bounds, max, aspect(device, orientation),
                 DesktopControls.captionWidth(a, now, device));
         if (to != null)
             p.edit().putInt(SHAPED_WIDTH + way, to.width()).putInt(SHAPED_HEIGHT + way, to.height()).apply();
@@ -231,6 +231,19 @@ final class DesktopWindow {
     }
 
     /** The preferences' suffix for a device held one way up: "phone-portrait" and so on. */
+    /**
+     * The width over height a window of device's is shaped to, held orientation's way up: the
+     * running Mac's own display where it is known (its geometry is the boot's, landscape or
+     * portrait, and the monitor's or the device's), the device's shape otherwise.
+     */
+    private static float aspect(Device device, int orientation) {
+        if (device == Device.MAC) {
+            float running = BootStats.macPanelAspect(Kernel.cachedMacPanelSpec());
+            if (running > 0) return running;
+        }
+        return DesktopShape.aspect(device.aspect, orientation);
+    }
+
     private static String key(Device device, int orientation) {
         return device.name().toLowerCase(java.util.Locale.ROOT) + "-" + DesktopShape.key(orientation);
     }

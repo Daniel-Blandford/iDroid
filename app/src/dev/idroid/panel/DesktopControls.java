@@ -140,11 +140,21 @@ final class DesktopControls {
      * whose picture does not turn.
      */
     static int orientation(Context c, Device device) {
+        if (device == Device.MAC) return macTurned() ? DesktopShape.LANDSCAPE : DesktopShape.PORTRAIT;
         if (!turns(device)) return DesktopShape.PORTRAIT;
         synchronized (DesktopControls.class) {
             if (followedDevice == device && followed >= 0) return followed;
         }
         return chosen(c, device);
+    }
+
+    /**
+     * A Mac whose running display is portrait (Settings' Mac display orientation, booted on the
+     * device's own screen, and moved to a monitor since): its window is the Mac's landscape shape
+     * turned, and keeps a size of its own. Its display keeps its geometry until the next boot.
+     */
+    private static boolean macTurned() {
+        return Boolean.TRUE.equals(BootStats.macPanelPortrait(Kernel.cachedMacPanelSpec()));
     }
 
     /**

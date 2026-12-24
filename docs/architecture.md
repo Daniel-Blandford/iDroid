@@ -301,7 +301,8 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   screen, picture-in-picture and a phone's pop-up windows are not. A free-form window on the
   device's own screen (a tablet's or a Googlebook's desktop windowing) is not one yet:
   Android has no public call for a window's mode, and it has not been tried on such a device.
-  Such a window opens in the device's shape (an iPhone portrait, a Mac 16:9) unless the
+  Such a window opens in the device's shape (an iPhone portrait, a Mac 16:9, or the running
+  Mac's own display, a portrait one from the device's screen kept until its next boot) unless the
   person resized it before; each device keeps its own size (full screen is not taken for
   one) and its own way up, and a
   switch to another system from Settings opens a new window in that system's size where the
@@ -340,7 +341,7 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   full screen: over the panel iOS's pointer is put where the cursor is (an absolute
   position), a press is a touch there and the wheel goes in the mouse's reports without the
   buttons; that position is turned to iOS's interface, which places an absolute pointer as it
-  is turned (`DesktopShape.pointer`). A keyboard's dormant mouse is published on its first sample there.
+  is turned (`DesktopShape.pointer`), as is a hovering pen's on the iPhone. A keyboard's dormant mouse is published on its first sample there.
 - **Mac in a desktop window (`MacControls.java`).** The key bar's row moves into the middle
   of the window's caption where it fits beside the caption's buttons, and back to the
   pull-down bar where it does not; the pull-down handle and the keyboard button are not
