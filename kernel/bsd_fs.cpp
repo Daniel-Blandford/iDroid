@@ -360,12 +360,12 @@ constexpr size_t kDarwinPathMax = 1024;
 int copy_in_path(uint64_t p, char* out) { return copy_in_str(p, out, kDarwinPathMax); }
 
 int at_path(int64_t dirfd, const char* g, bool follow, char* host_out, char* guest_out = nullptr,
-            bool no_link_anywhere = false) {
+            bool no_link_anywhere = false, bool beneath = false) {
   if (g[0] == '/' || static_cast<int32_t>(dirfd) == d::AT_FDCWD_)
-    return path::resolve(g, follow, host_out, guest_out, nullptr, no_link_anywhere);
+    return path::resolve(g, follow, host_out, guest_out, nullptr, no_link_anywhere, beneath);
   char base[path::kMax];
   if (int e = fd_guest_path(static_cast<int>(dirfd), base)) return e;
-  return path::resolve(g, follow, host_out, guest_out, base, no_link_anywhere);
+  return path::resolve(g, follow, host_out, guest_out, base, no_link_anywhere, beneath);
 }
 
 int at(int64_t dirfd, uint64_t p, bool follow, char* host_out, char* guest_out = nullptr,
@@ -1165,30 +1165,12 @@ constexpr uint32_t kCmnSet = 0x51C7FF00u, kCmnVolSet = 0x00006700u, kVolSet = 0x
 constexpr uint64_t kAttrMaxBuffer = 8192;
 // Not following a link, which FSOPT_NOFOLLOW and FSOPT_NOFOLLOW_ANY ask for, is done below.
 // The other restriction a lookup can carry, FSOPT_RESOLVE_BENEATH, is nothing outside the
-// starting directory: ENOTCAPABLE for an absolute path or for a ".." above where it started,
-// even one that comes back down (tests/abi/setattrlist.c), which beneath_by_name sees in the
-// name; and for a link that leads out, which held_beneath sees in where the file found is.
-// That is checked on the file held open, which every change is then made through
-// (do_setattrlist), so what was checked holds until the file is changed: a path is not looked
-// up again. (A link that leads out and a ".." back in is let through where XNU refuses it.)
-
-// ENOTCAPABLE where the name alone leaves the starting directory, else 0.
-static int beneath_by_name(const char* name) {
-  if (name[0] == '/') return d::ENOTCAPABLE_;
-  int depth = 0;
-  for (const char* p = name; *p;) {
-    while (*p == '/') ++p;
-    const char* end = strchrnul(p, '/');
-    size_t len = static_cast<size_t>(end - p);
-    if (len == 2 && p[0] == '.' && p[1] == '.') {
-      if (--depth < 0) return d::ENOTCAPABLE_;
-    } else if (len > 0 && !(len == 1 && p[0] == '.')) {
-      ++depth;
-    }
-    p = end;
-  }
-  return 0;
-}
+// starting directory: the walk (path::resolve, beneath) answers ENOTCAPABLE for an absolute
+// path, a link to one, or a ".." out of the starting directory, even one that comes back
+// down, as XNU does (tests/abi/setattrlist.c), the links met followed as it goes. The file
+// found is then held open, and every change is made through it (do_setattrlist), so a path
+// is not looked up again; held_beneath checks that the file held is still inside, in case a
+// directory on the way was swapped for a link in between.
 
 // ENOTCAPABLE unless the file held open is the starting directory (dirfd's, or the current
 // one) or inside it, by where the host has them: errno where either cannot be told.
@@ -3335,11 +3317,10 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
         if (fstat(static_cast<int>(dirfd), &ds) != 0) { *out = Sys::fail(d::EBADF_); return true; }
         if (!S_ISDIR(ds.st_mode)) { *out = Sys::fail(d::ENOTDIR_); return true; }
       }
-      if (beneath && (e = beneath_by_name(name))) { *out = Sys::fail(e); return true; }
       // FSOPT_NOFOLLOW_ANY refuses a link anywhere in the path, not only in the last
       // component: the resolver answers ELOOP for one in the middle.
       const bool no_links = (opts & kFsoptNoFollowAny) != 0;
-      if ((e = at_path(dirfd, name, follow, hp, nullptr, no_links))) { *out = Sys::fail(e); return true; }
+      if ((e = at_path(dirfd, name, follow, hp, nullptr, no_links, beneath))) { *out = Sys::fail(e); return true; }
       if (sandbox::host_path_denied(hp, true)) { *out = Sys::fail(d::EPERM_); return true; }
       if (d::is_read_only_host_path(hp)) { *out = Sys::fail(d::EROFS_); return true; }
       // The file itself, held from here to the last change (do_setattrlist).
