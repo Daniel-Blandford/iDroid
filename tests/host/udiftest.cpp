@@ -80,6 +80,10 @@ static void test_formats() {
         di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><data>" + b64("mis") + "</data></dict>")).empty());
   check("compressed then an empty Data: not recognized",
         di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><data></data></dict>")).empty());
+  check("compressed then a self-closing Data: not recognized",
+        di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><data/></dict>")).empty());
+  check("compressed then an entry with no Data value: not recognized",
+        di::udif_format(plist(entry({0x80000005}) + "<dict><key>Data</key><string>x</string></dict>")).empty());
   check("no blkx key: not recognized", di::udif_format("<plist><dict>" + entry({1}) + "</dict></plist>").empty());
   check("unclosed blkx array: not recognized",
         di::udif_format("<plist><dict><key>blkx</key><array>" + entry({1})).empty());
