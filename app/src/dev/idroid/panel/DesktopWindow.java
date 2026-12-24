@@ -177,10 +177,11 @@ final class DesktopWindow {
         Rect b = now.getBounds(), max = a.getWindowManager().getMaximumWindowMetrics().getBounds();
         int[] r = DesktopShape.turned(new int[] {b.left, b.top, b.right, b.bottom},
                 caption(a, now, a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
-                DesktopShape.aspect(device.aspect, DesktopControls.orientation(a, device)),
+                aspect(device, DesktopControls.orientation(a, device)),
                 new int[] {max.left, max.top, max.right, max.bottom});
         if (r == null) return false;
         Rect to = new Rect(r[0], r[1], r[2], r[3]);
+        if (to.equals(b)) return false;  // as it is: not opened again for nothing
         if (!openAgain(a, new Intent(a, MainActivity.class), to)) return false;
         android.util.Log.i("iDroid", "desktop window " + now.getBounds() + " turned as " + to);
         return true;
@@ -231,6 +232,20 @@ final class DesktopWindow {
     }
 
     /** The preferences' suffix for a device held one way up: "phone-portrait" and so on. */
+    /**
+     * Whether a desktop window of device's is the wrong way round for the way up it is to be
+     * (DesktopControls.orientation): its picture wide where the shape is tall, or tall where it
+     * is wide. A Mac's window shaped before macOS chose its display (MainActivity) is turned then.
+     */
+    static boolean wrongWay(Activity a, Device device) {
+        if (Build.VERSION.SDK_INT < 30 || !onDesktop(a) || fillsDisplay(a)) return false;
+        WindowMetrics now = a.getWindowManager().getCurrentWindowMetrics();
+        Rect b = now.getBounds();
+        int picture = b.height() - caption(a, now, a.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+        float aspect = aspect(device, DesktopControls.orientation(a, device));
+        return aspect > 0 && picture > 0 && (b.width() >= picture) != (aspect >= 1);
+    }
+
     /**
      * The width over height a window of device's is shaped to, held orientation's way up: the
      * running Mac's own display where it is known (its geometry is the boot's, landscape or

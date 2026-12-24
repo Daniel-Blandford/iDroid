@@ -140,7 +140,13 @@ final class DesktopControls {
      * whose picture does not turn.
      */
     static int orientation(Context c, Device device) {
-        if (device == Device.MAC) return macTurned() ? DesktopShape.LANDSCAPE : DesktopShape.PORTRAIT;
+        if (device == Device.MAC) {
+            // The running display's way, whatever is chosen for the next start; the way chosen
+            // until one runs.
+            Boolean running = BootStats.macPanelPortrait(Kernel.cachedMacPanelSpec());
+            boolean portrait = running != null ? running : macPortrait(c);
+            return portrait ? DesktopShape.LANDSCAPE : DesktopShape.PORTRAIT;  // turned from its own
+        }
         if (!turns(device)) return DesktopShape.PORTRAIT;
         synchronized (DesktopControls.class) {
             if (followedDevice == device && followed >= 0) return followed;
@@ -148,13 +154,18 @@ final class DesktopControls {
         return chosen(c, device);
     }
 
+    /** The Mac's display way up on desktop monitors (macPortrait): portrait or landscape. */
+    private static final String MAC_DISPLAY = "mac-display";
+
     /**
-     * A Mac whose running display is portrait (Settings' Mac display orientation, booted on the
-     * device's own screen, and moved to a monitor since): its window is the Mac's landscape shape
-     * turned, and keeps a size of its own. Its display keeps its geometry until the next boot.
+     * Whether the Mac's display is portrait when it starts on a desktop monitor, as its window's
+     * caption button chose (Device.macPanelGeometry; Settings' Mac display orientation is the
+     * device's own screen's). macOS keeps the geometry it started with: a choice takes effect
+     * when it starts again (chooseMac). Its window is shaped to the display running
+     * (orientation), the Mac's landscape turned for a portrait one, with a size of its own.
      */
-    private static boolean macTurned() {
-        return Boolean.TRUE.equals(BootStats.macPanelPortrait(Kernel.cachedMacPanelSpec()));
+    static boolean macPortrait(Context c) {
+        return "portrait".equals(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(MAC_DISPLAY, null));
     }
 
     /**
@@ -501,6 +512,8 @@ final class DesktopControls {
             turn = control(0, v -> {
                 if (!held()) choose(DesktopShape.next(chosen(activity, device)), false);
             });
+        } else if (device == Device.MAC) {
+            turn = control(0, v -> chooseMac(!macPortrait(activity)));
         }
         ImageView settings = control(R.drawable.nav_settings, v -> openSettings());
         String says = activity.getString(R.string.desktop_settings);
@@ -513,7 +526,39 @@ final class DesktopControls {
                     v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t))));
         bar.addView(choices, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(28), Gravity.CENTER));
-        if (turns) showChoice();
+        if (turn != null) showChoice();
+    }
+
+    /**
+     * The Mac's display chosen portrait or landscape on desktop monitors. macOS sets its
+     * display's geometry as it starts, so one running another way is offered a restart now (as
+     * Settings offers for its geometry); otherwise the choice waits for its next start. The
+     * window is shaped to it when it has started (MainActivity, DesktopWindow.turned).
+     */
+    private void chooseMac(boolean portrait) {
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(MAC_DISPLAY, portrait ? "portrait" : "landscape").apply();
+        showChoice();
+        String running = Kernel.runningMacPanelSpec();
+        Context app = activity.getApplicationContext();
+        String next = Kernel.effectiveMacPanelSpec(app);
+        Boolean runningPortrait = BootStats.macPanelPortrait(running), nextPortrait = BootStats.macPanelPortrait(next);
+        if (running == null || runningPortrait == null || runningPortrait.equals(nextPortrait)) return;
+        String way = activity.getString(LABELS[portrait ? DesktopShape.PORTRAIT : DesktopShape.LANDSCAPE]);
+        Dialogs.danger(Dialogs.builder(activity)
+                .setTitle(activity.getString(R.string.desktop_mac_restart_title, way))
+                .setMessage(R.string.desktop_mac_restart_body)
+                .setNegativeButton(R.string.desktop_mac_restart_later, null)
+                .setPositiveButton(R.string.desktop_mac_restart_now, (d, w) -> new Thread(() -> {
+                    Kernel.restartMac(app);
+                    activity.runOnUiThread(() -> {
+                        if (!activity.isFinishing() && !activity.isDestroyed())
+                            activity.startActivity(new android.content.Intent(activity, MainActivity.class)
+                                    .setAction(MainActivity.ACTION_MAC_RESTARTED)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    });
+                }, "restart-mac").start())
+                .show());
     }
 
     /** Names a button for its tooltip and a screen reader. */
@@ -579,6 +624,16 @@ final class DesktopControls {
 
     /** The way chosen, which the button turns on from; or the way the screen holds it (held). */
     private void showChoice() {
+        if (!turns) {  // the Mac's: its display's way chosen, never held by an app
+            int now = macPortrait(activity) ? DesktopShape.PORTRAIT : DesktopShape.LANDSCAPE;
+            int next = DesktopShape.next(now);
+            turn.setImageResource(ICONS[now]);
+            String says = activity.getString(R.string.desktop_orientation_turn,
+                    activity.getString(LABELS[now]), activity.getString(LABELS[next]));
+            turn.setContentDescription(says);
+            turn.setTooltipText(says);
+            return;
+        }
         int now = chosen(activity, device), next = DesktopShape.next(now), shown = orientation(activity, device);
         boolean held = held();
         int to = heldTo(device);

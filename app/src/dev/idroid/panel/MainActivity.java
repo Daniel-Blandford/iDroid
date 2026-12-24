@@ -1694,8 +1694,12 @@ public class MainActivity extends Activity {
             if (Device.current(app) == Device.MAC) {
                 IosFiles.rootsChanged(app);
                 runOnUiThread(() -> {
-                    if (link == startLink && !startLink.stopped() && !isFinishing() && !isDestroyed())
+                    if (link == startLink && !startLink.stopped() && !isFinishing() && !isDestroyed()) {
                         syncGuestDisplay();
+                        // A desktop window shaped before macOS chose its display: shaped to it now.
+                        if (windowDevice == Device.MAC && DesktopWindow.wrongWay(this, Device.MAC))
+                            desktopOrientationChanged();
+                    }
                 });
             }
             // A reconnect skips GuestFiles.install. Never create input for a running guest.

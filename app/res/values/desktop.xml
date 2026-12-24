@@ -17,4 +17,11 @@
     <!-- The pull-down handle over a full-screen iPhone or iPad window, for the controls above. -->
     <string name="desktop_controls_handle">Window controls</string>
     <string name="desktop_orientation_shortcut">Switch between Portrait and Landscape</string>
+    <!-- A Mac's display chosen Portrait or Landscape in its desktop window's caption while macOS
+         runs the other way: macOS sets its display as it starts (%1$s: desktop_orientation_portrait
+         or _landscape). -->
+    <string name="desktop_mac_restart_title">Restart macOS in %1$s?</string>
+    <string name="desktop_mac_restart_body">macOS sets up its display when it starts. Restart it now to turn it, or it turns the next time it starts. Unsaved work in macOS will be lost.</string>
+    <string name="desktop_mac_restart_now">Restart</string>
+    <string name="desktop_mac_restart_later">Later</string>
 </resources>

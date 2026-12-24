@@ -302,7 +302,7 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   device's own screen (a tablet's or a Googlebook's desktop windowing) is not one yet:
   Android has no public call for a window's mode, and it has not been tried on such a device.
   Such a window opens in the device's shape (an iPhone portrait, a Mac 16:9, or the running
-  Mac's own display, a portrait one from the device's screen kept until its next boot) unless the
+  Mac's own display, which a window shaped before macOS started takes once it has) unless the
   person resized it before; each device keeps its own size (full screen is not taken for
   one) and its own way up, and a
   switch to another system from Settings opens a new window in that system's size where the
@@ -315,8 +315,11 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   so a first one does not hide them behind the handle), an orientation toggle for the iPhone and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop has no Auto: a turn opens
   the window again with its picture's width and height swapped, snapped to the device's
   shape and made smaller to fit the monitor (`DesktopShape.turned`), as an app cannot resize
-  its own window, through `DesktopReshape`'s task; full screen turns in place) and a button
-  that opens iDroid's settings for every system. The way chosen is the way the device is
+  its own window, through `DesktopReshape`'s task; full screen turns in place), one for the
+  Mac's display on a monitor (Portrait or Landscape, `DesktopControls.macPortrait`, apart
+  from Settings' Mac display orientation, which is the device screen's: macOS sets its display
+  as it starts, so one running the other way is offered a restart, else it turns at its next
+  start; `Device.macPanelGeometry`), and a button that opens iDroid's settings for every system. The way chosen is the way the device is
   held, as iOS and its motion sensors are told; the window follows the app in front: an app
   that turns iOS's interface on its side or upright turns the window that way for as long as
   it does (`DesktopShape.follow`, half a second after the turn so an app opening or closing
