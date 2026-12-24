@@ -1164,12 +1164,61 @@ int xattr_name(const char* darwin_name, char* out, size_t cap) {
 constexpr uint32_t kCmnSet = 0x51C7FF00u, kCmnVolSet = 0x00006700u, kVolSet = 0x80002000u, kFileSet = 0x20u;
 constexpr uint64_t kAttrMaxBuffer = 8192;
 // Not following a link, which FSOPT_NOFOLLOW and FSOPT_NOFOLLOW_ANY ask for, is done below.
-// The other restriction a lookup can carry - nothing outside the starting directory,
-// FSOPT_RESOLVE_BENEATH - is not one ikernel can keep: a path is resolved to a host path
-// here (path::resolve) and the host then looks that up again for each operation, so what
-// was checked is not held until the file is changed. A call that asks for it is refused
-// before anything is looked at, not answered as if the restriction held.
-constexpr uint64_t kFsoptRestrictedLookup = kFsoptResolveBeneath;
+// The other restriction a lookup can carry, FSOPT_RESOLVE_BENEATH, is nothing outside the
+// starting directory: ENOTCAPABLE for an absolute path or for a ".." above where it started,
+// even one that comes back down (tests/abi/setattrlist.c), which beneath_by_name sees in the
+// name; and for a link that leads out, which held_beneath sees in where the file found is.
+// That is checked on the file held open, which every change is then made through
+// (do_setattrlist), so what was checked holds until the file is changed: a path is not looked
+// up again. (A link that leads out and a ".." back in is let through where XNU refuses it.)
+
+// ENOTCAPABLE where the name alone leaves the starting directory, else 0.
+static int beneath_by_name(const char* name) {
+  if (name[0] == '/') return d::ENOTCAPABLE_;
+  int depth = 0;
+  for (const char* p = name; *p;) {
+    while (*p == '/') ++p;
+    const char* end = strchrnul(p, '/');
+    size_t len = static_cast<size_t>(end - p);
+    if (len == 2 && p[0] == '.' && p[1] == '.') {
+      if (--depth < 0) return d::ENOTCAPABLE_;
+    } else if (len > 0 && !(len == 1 && p[0] == '.')) {
+      ++depth;
+    }
+    p = end;
+  }
+  return 0;
+}
+
+// ENOTCAPABLE unless the file held open is the starting directory (dirfd's, or the current
+// one) or inside it, by where the host has them: errno where either cannot be told.
+static int held_beneath(int held, int64_t dirfd) {
+  auto where = [](int fd, std::string* out) {
+    char link[32], buf[path::kMax];
+    path::format_proc_self_fd(link, sizeof link, fd);
+    ssize_t n = readlink(link, buf, sizeof buf - 1);
+    if (n <= 0) return false;
+    out->assign(buf, static_cast<size_t>(n));
+    return true;
+  };
+  std::string base, file;
+  if (static_cast<int32_t>(dirfd) == d::AT_FDCWD_) {
+    char host[path::kMax];
+    if (int e = path::resolve(path::cwd(), true, host)) return e;
+    int cwd = open(host, O_PATH | O_DIRECTORY | O_CLOEXEC);
+    if (cwd < 0) return d::err(errno);
+    bool ok = where(cwd, &base);
+    close(cwd);
+    if (!ok) return d::ENOTCAPABLE_;
+  } else if (!where(static_cast<int>(dirfd), &base)) {
+    return d::EBADF_;
+  }
+  if (!where(held, &file)) return d::ENOTCAPABLE_;
+  if (file == base) return 0;
+  if (base == "/") return 0;
+  return file.size() > base.size() && file.compare(0, base.size(), base) == 0 && file[base.size()] == '/'
+             ? 0 : d::ENOTCAPABLE_;
+}
 
 // Whether the caller may write the file, by the guest's owner and mode of it (the host's
 // say nothing: every guest user is the one host user).
@@ -3271,12 +3320,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       bool isat = n == B_setattrlistat;
       int64_t dirfd = isat ? static_cast<int64_t>(a[0]) : d::AT_FDCWD_;
       uint64_t opts = isat ? a[5] : a[4];
-      if (opts & kFsoptRestrictedLookup) {
-        ILOG(kMissing, "%s: lookup options %#llx are not kept", bsd_name(n),
-             static_cast<unsigned long long>(opts & kFsoptRestrictedLookup));
-        *out = Sys::fail(d::ENOTSUP_);
-        return true;
-      }
+      const bool beneath = (opts & kFsoptResolveBeneath) != 0;
       char name[kDarwinPathMax];
       if ((e = copy_in_path(a[isat ? 1 : 0], name))) { *out = Sys::fail(e); return true; }
       // A path that ends in a slash names a directory: a link there is followed, and
@@ -3291,6 +3335,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
         if (fstat(static_cast<int>(dirfd), &ds) != 0) { *out = Sys::fail(d::EBADF_); return true; }
         if (!S_ISDIR(ds.st_mode)) { *out = Sys::fail(d::ENOTDIR_); return true; }
       }
+      if (beneath && (e = beneath_by_name(name))) { *out = Sys::fail(e); return true; }
       // FSOPT_NOFOLLOW_ANY refuses a link anywhere in the path, not only in the last
       // component: the resolver answers ELOOP for one in the middle.
       const bool no_links = (opts & kFsoptNoFollowAny) != 0;
@@ -3300,6 +3345,11 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       // The file itself, held from here to the last change (do_setattrlist).
       int held = open(hp, O_PATH | O_CLOEXEC | (follow ? 0 : O_NOFOLLOW) | (dir_only ? O_DIRECTORY : 0));
       if (held < 0) { *out = Sys::fail(d::err(errno)); return true; }
+      if (beneath && (e = held_beneath(held, dirfd))) {
+        close(held);
+        *out = Sys::fail(e);
+        return true;
+      }
       *out = do_setattrlist(held, a[isat ? 2 : 1], a[isat ? 3 : 2], a[isat ? 4 : 3], opts);
       close(held);
       return true;
