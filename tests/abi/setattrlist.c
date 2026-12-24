@@ -462,6 +462,10 @@ int main(void) {
          FSOPT_RESOLVE_BENEATH);
   set_at("beneath, through a link to an absolute path", "abslink/file", ATTR_CMN_MODTIME, &one, sizeof one,
          FSOPT_RESOLVE_BENEATH);
+  unlinkat(g_dir, "deeplink", 0);
+  unlinkat(g_dir, "outlink", 0);
+  unlinkat(g_dir, "abslink", 0);
+  unlinkat(g_dir, "sub/deep", AT_REMOVEDIR);
 #endif
 
   // A creation time read through a descriptor whose file was unlinked since: the open file
