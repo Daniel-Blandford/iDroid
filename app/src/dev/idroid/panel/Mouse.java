@@ -24,9 +24,13 @@ final class Mouse {
                     d.getSources())) continue;
             int source = d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE)
                     ? InputDevice.SOURCE_MOUSE_RELATIVE : InputDevice.SOURCE_MOUSE;
+            // A touchpad has no wheel's axes, but scrolls both ways with two fingers
+            // (PanelView.touchpadGesture). iOS is told of its wheel from the start: the kernel
+            // keeps the device iOS first matched while only its flags change, a wheel included.
+            boolean pad = MouseState.touchpad(d.getSources());
             result.add(new MouseState.Device(id, d.getVendorId(), d.getProductId(), d.getDescriptor(), d.getName(),
-                    d.getKeyboardType(), d.getMotionRange(MotionEvent.AXIS_VSCROLL, source) != null,
-                    d.getMotionRange(MotionEvent.AXIS_HSCROLL, source) != null));
+                    d.getKeyboardType(), pad || d.getMotionRange(MotionEvent.AXIS_VSCROLL, source) != null,
+                    pad || d.getMotionRange(MotionEvent.AXIS_HSCROLL, source) != null));
         }
         return result;
     }

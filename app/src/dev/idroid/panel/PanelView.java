@@ -2685,6 +2685,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     @Override
     public boolean onGenericMotionEvent(MotionEvent e) {
+        if (!watch && !mac && touchpadGesture(e)) return true;
         if (desktopMouse(e)) return desktopPointer(e);
         if (!watch && !mac && Mouse.motion(e)) return mouseEvent(e, false);
         int action = e.getActionMasked();
@@ -2833,6 +2834,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        if (!watch && !mac && touchpadGesture(e)) return true;
         if (desktopMouse(e)) return desktopPointer(e);
         if (remote != null) {
             int action = e.getActionMasked();
@@ -2979,6 +2981,52 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     @Override public void mouseReport(long nanos, int slot, int buttons, float dx, float dy, float sx, float sy) {
         link.mouseReport(nanos, slot, buttons, dx, dy, sx, sy);
+    }
+
+    /** Dp a touchpad's two fingers move for one wheel unit of iOS's scrolling (touchpadGesture). */
+    private static final float TOUCHPAD_DP_PER_WHEEL = 10f;
+    /** A swipe of three fingers or more: Android's classification 4, not in the SDK's API. */
+    private static final int CLASSIFICATION_MULTI_FINGER_SWIPE = 4;
+    private float gestureX, gestureY;  // touchpadGesture's last place of the gesture's finger, on the UI thread
+
+    /**
+     * A touchpad's gesture (Android 14+: a laptop's trackpad, Samsung DeX's phone used as a
+     * touchpad). Android gives its two-finger swipe as a finger of its own dragged the way the
+     * content goes (CLASSIFICATION_TWO_FINGER_SWIPE), as it would be on a touch screen: taken as
+     * a touch, it dragged iOS's screen (a swipe on the home screen opened Today View) instead of
+     * scrolling. It is iOS's wheel instead, under the pointer, by the finger's movement. A pinch
+     * and a swipe of three fingers or more have no mouse's equivalent and are left out.
+     */
+    private boolean touchpadGesture(MotionEvent e) {
+        if (Build.VERSION.SDK_INT < 34) return false;
+        int kind = e.getClassification();
+        if (kind != MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE && kind != MotionEvent.CLASSIFICATION_PINCH
+                && kind != CLASSIFICATION_MULTI_FINGER_SWIPE) return false;
+        if (kind != MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE || link == null || !mice.active()) return true;
+        int slot = mouseSlot(e.getDeviceId());
+        if (slot < 0 || e.getPointerCount() < 1) return true;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            gestureX = e.getX();
+            gestureY = e.getY();
+            return true;
+        }
+        if (action != MotionEvent.ACTION_MOVE) return true;
+        // The finger goes the way the content does (Android's own setting for the touchpad's
+        // direction included). iOS's wheel, turned by natural scrolling (on by default), takes
+        // the content up for VSCROLL down (negative) and left for HSCROLL right (positive).
+        float perDp = 1f / (TOUCHPAD_DP_PER_WHEEL * getResources().getDisplayMetrics().density);
+        for (int h = 0; h <= e.getHistorySize(); h++) {
+            boolean last = h == e.getHistorySize();
+            float x = last ? e.getX() : e.getHistoricalX(h), y = last ? e.getY() : e.getHistoricalY(h);
+            float dx = x - gestureX, dy = y - gestureY;
+            gestureX = x;
+            gestureY = y;
+            if (dx == 0 && dy == 0) continue;
+            mice.sample(last ? timeOf(e) : timeOf(e, h), slot, MotionEvent.ACTION_SCROLL, 0, 0, false,
+                    x, y, 0, 0, dx * perDp, -dy * perDp);
+        }
+        return true;
     }
 
     /** An iPhone's or iPad's desktop window (desktop), whose mouse is not captured (desktopMouse). */
