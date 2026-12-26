@@ -96,6 +96,12 @@ public final class MouseStateTest implements MouseState.Output {
                 "built-in device advertising SOURCE_MOUSE is excluded");
         check(!MouseState.isMouseDevice(false, true, false, InputDevice.SOURCE_MOUSE_RELATIVE),
                 "built-in device advertising SOURCE_MOUSE_RELATIVE is excluded");
+        int touchpad = InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_TOUCHPAD;
+        check(MouseState.isMouseDevice(false, true, false, touchpad),
+                "a built-in touchpad moving the pointer (DeX's phone touchpad, a laptop's) is admitted");
+        check(!MouseState.isMouseDevice(false, true, false, InputDevice.SOURCE_TOUCHPAD),
+                "a built-in touchpad with no pointer is not a mouse");
+        check(!MouseState.isMouseDevice(true, true, false, touchpad), "a virtual touchpad is excluded");
         check(!MouseState.isMouseDevice(false, true, true, pen),
                 "external pen tablet is excluded from mouse inventory");
         check(!MouseState.isMouseDevice(true, true, true, InputDevice.SOURCE_MOUSE),

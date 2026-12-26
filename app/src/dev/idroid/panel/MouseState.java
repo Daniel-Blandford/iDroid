@@ -30,9 +30,20 @@ final class MouseState {
     /** Whether an Android InputDevice belongs in the panel's mouse inventory.
      * Built-in non-external devices (such as fingerprint or key drivers that also
      * advertise SOURCE_MOUSE) are excluded, matching Keyboard.isKeyboard, so they
-     * cannot hold pointer capture and disable pen tablets. */
+     * cannot hold pointer capture and disable pen tablets; a built-in touchpad that
+     * moves the pointer (touchpad) is a mouse all the same. */
     static boolean isMouseDevice(boolean virtual, boolean enabled, boolean external, int sources) {
-        return !virtual && enabled && external && mouseSource(sources);
+        return !virtual && enabled && (external || touchpad(sources)) && mouseSource(sources);
+    }
+
+    /**
+     * A touchpad's sources (SOURCE_TOUCHPAD): a laptop's own trackpad on Android's desktop, or
+     * Samsung DeX's phone used as a touchpad (sec_touchpad, KEYBOARD | MOUSE | TOUCHPAD), built
+     * in, not external. With a mouse source too, it moves the pointer as a mouse does: left
+     * out, iOS was told of no mouse and drew no pointer for it, nor took its scrolling.
+     */
+    static boolean touchpad(int sources) {
+        return (sources & InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD;
     }
 
     // Unlike a device's combined capabilities, this is the source of one
