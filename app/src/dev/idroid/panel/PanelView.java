@@ -2994,14 +2994,23 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * touchpad). Android gives its two-finger swipe as a finger of its own dragged the way the
      * content goes (CLASSIFICATION_TWO_FINGER_SWIPE), as it would be on a touch screen: taken as
      * a touch, it dragged iOS's screen (a swipe on the home screen opened Today View) instead of
-     * scrolling. It is iOS's wheel instead, under the pointer, by the finger's movement. A pinch
-     * and a swipe of three fingers or more have no mouse's equivalent and are left out.
+     * scrolling. It is iOS's wheel instead, under the pointer, by the finger's movement. A pinch,
+     * which a mouse has no equivalent of, is Android's two fingers of its own on iOS's screen
+     * (pinching around the pointer); a swipe of three fingers or more is multiFingerSwipe's.
      */
     private boolean touchpadGesture(MotionEvent e) {
         if (Build.VERSION.SDK_INT < 34) return false;
         int kind = e.getClassification();
         if (kind != MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE && kind != MotionEvent.CLASSIFICATION_PINCH
                 && kind != CLASSIFICATION_MULTI_FINGER_SWIPE) return false;
+        if (kind == MotionEvent.CLASSIFICATION_PINCH) {
+            if (link != null) sendContacts(e);
+            return true;
+        }
+        if (kind == CLASSIFICATION_MULTI_FINGER_SWIPE) {
+            if (link != null) multiFingerSwipe(e);
+            return true;
+        }
         if (kind != MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE || link == null || !mice.active()) return true;
         int slot = mouseSlot(e.getDeviceId());
         if (slot < 0 || e.getPointerCount() < 1) return true;
@@ -3027,6 +3036,56 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     x, y, 0, 0, dx * perDp, -dy * perDp);
         }
         return true;
+    }
+
+    /** Fingers, and dp between them, of multiFingerSwipe's touches. */
+    private static final int SWIPE_FINGERS = 4;
+    private static final float SWIPE_SPREAD_DP = 40f;
+
+    /**
+     * A touchpad's swipe of three fingers or more, which Android gives as one finger of its own
+     * (CLASSIFICATION_MULTI_FINGER_SWIPE) where the system has not taken it: four fingers on
+     * iOS's screen, side by side, moving with it. iPadOS takes those as its trackpad takes three
+     * (up: Home or, held, the App Switcher; sideways: the next app), where three fingers on its
+     * screen would undo or redo.
+     */
+    private void multiFingerSwipe(MotionEvent e) {
+        int action = e.getActionMasked();
+        if (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE
+                && action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) return;
+        float spread = SWIPE_SPREAD_DP * getResources().getDisplayMetrics().density;
+        MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[SWIPE_FINGERS];
+        MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[SWIPE_FINGERS];
+        for (int i = 0; i < SWIPE_FINGERS; i++) {
+            props[i] = new MotionEvent.PointerProperties();
+            props[i].id = i;
+            props[i].toolType = MotionEvent.TOOL_TYPE_FINGER;
+            coords[i] = new MotionEvent.PointerCoords();
+            coords[i].x = e.getX() + (i - (SWIPE_FINGERS - 1) / 2f) * spread;
+            coords[i].y = e.getY() + (i == 0 || i == SWIPE_FINGERS - 1 ? spread / 3 : 0);  // a hand's arc
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            for (int n = 1; n <= SWIPE_FINGERS; n++)
+                touches(e, n == 1 ? MotionEvent.ACTION_DOWN : MotionEvent.ACTION_POINTER_DOWN, n - 1, n, props, coords);
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            touches(e, MotionEvent.ACTION_MOVE, 0, SWIPE_FINGERS, props, coords);
+        } else if (action == MotionEvent.ACTION_CANCEL) {
+            touches(e, MotionEvent.ACTION_CANCEL, 0, SWIPE_FINGERS, props, coords);
+        } else {
+            for (int n = SWIPE_FINGERS; n >= 1; n--)
+                touches(e, n == 1 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_POINTER_UP, n - 1, n, props, coords);
+        }
+    }
+
+    /** sendContacts for the first count of multiFingerSwipe's fingers, index the one acting. */
+    private void touches(MotionEvent from, int action, int index, int count,
+                         MotionEvent.PointerProperties[] props, MotionEvent.PointerCoords[] coords) {
+        int masked = action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_POINTER_UP
+                ? action | index << MotionEvent.ACTION_POINTER_INDEX_SHIFT : action;
+        MotionEvent t = MotionEvent.obtain(from.getDownTime(), from.getEventTime(), masked, count, props, coords,
+                0, 0, 1f, 1f, from.getDeviceId(), 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+        sendContacts(t);
+        t.recycle();
     }
 
     /** An iPhone's or iPad's desktop window (desktop), whose mouse is not captured (desktopMouse). */
