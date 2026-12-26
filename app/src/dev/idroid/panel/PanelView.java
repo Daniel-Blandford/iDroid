@@ -3072,6 +3072,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (slot >= 0) Mouse.samples(mice, slot, e, false, false);
             return true;
         }
+        if (action == MotionEvent.ACTION_DOWN)
+            desktopButtonPress = (e.getButtonState() & MotionEvent.BUTTON_PRIMARY) == 0 && otherButtons(e) != 0;
+        if (desktopButtonPress && action != MotionEvent.ACTION_HOVER_MOVE && action != MotionEvent.ACTION_HOVER_ENTER
+                && action != MotionEvent.ACTION_HOVER_EXIT) {
+            boolean end = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+            if (end) desktopButtonPress = false;
+            pointTo(e, end ? 0 : otherButtons(e));
+            return true;
+        }
         if (action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_BUTTON_PRESS
                 || action == MotionEvent.ACTION_BUTTON_RELEASE) return true;  // the press is the touch below
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
@@ -3079,21 +3088,39 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             sendContacts(e);
             return true;
         }
+        pointTo(e, 0);
+        return true;
+    }
+
+    /**
+     * A press of a mouse's other buttons than the primary over a desktop window (desktopPointer):
+     * they are iOS's mouse buttons where its pointer is (the secondary a context menu, as a
+     * two-finger tap on a touchpad gives it), not a touch, which knows of no button.
+     */
+    private boolean desktopButtonPress;
+
+    /** The buttons of e but the primary, in the pointer event's order (left, right, middle, back, forward). */
+    private static int otherButtons(MotionEvent e) {
+        return e.getButtonState() & (MotionEvent.BUTTON_SECONDARY | MotionEvent.BUTTON_TERTIARY
+                | MotionEvent.BUTTON_BACK | MotionEvent.BUTTON_FORWARD);
+    }
+
+    /** iOS's pointer where e is over the panel, with buttons held (desktopPointer). */
+    private void pointTo(MotionEvent e, int buttons) {
         float px = e.getX(), py = e.getY();
-        if (!Float.isFinite(px) || !Float.isFinite(py)) return true;
+        if (!Float.isFinite(px) || !Float.isFinite(py)) return;
         float u, v;
         int q;
         synchronized (lock) {
             float sw = screen.width(), sh = screen.height();
-            if (sw <= 0f || sh <= 0f) return true;
+            if (sw <= 0f || sh <= 0f) return;
             u = clamp01((px - screen.left) / sw);
             v = clamp01((py - screen.top) / sh);
             q = quarterTurns;
         }
         InterfaceOrientation io = interfaceOrientation;
         DesktopShape.pointer(u, v, q & 3, io == null ? -1 : io.turns(), desktopPoint);
-        link.pointer(timeOf(e), 0, PanelLink.POINTER_ABSOLUTE, desktopPoint[0], desktopPoint[1]);
-        return true;
+        link.pointer(timeOf(e), buttons, PanelLink.POINTER_ABSOLUTE, desktopPoint[0], desktopPoint[1]);
     }
 
     private void updateMouseCapture() {
