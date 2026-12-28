@@ -37,7 +37,7 @@ public final class DesktopShapeTest {
         if (r == null || r[2] - r[0] != 600) throw new AssertionError("narrow near shape kept");
         // Left as it opened: kept, whatever window opened since. A switch opens the next system's
         // window (here a Mac's, 1902x1110) before this iPhone one stops, after the iPhone was
-        // its own opening size: each window compares with its own.
+        // turned to Landscape without a resize: each window compares with its own opening size.
         int[][] iphoneShapes = {{530, 1110}, {1224, 592}};
         int[] monitor = {2560, 1440};
         int[] iphoneOpened = {1224, 592}, macOpened = {1902, 1110};
@@ -91,6 +91,44 @@ public final class DesktopShapeTest {
         int[] ultraMonitor = {0, 0, 3440, 1440};
         if (DesktopShape.shaped(new int[] {0, 0, 2800, 1212}, 40, ultra, ultraMonitor) != null)
             throw new AssertionError("ultrawide Mac window reshaped to 16:9");
+        // A turn: the picture's width and height swapped below the caption, same top left, and
+        // snapped to the device's shape held the new way (here the window's own: 414x895).
+        int[] screen = {0, 0, 2560, 1440};
+        float upright = 414f / 895;
+        int[] t = DesktopShape.turned(new int[] {764, 139, 1178, 1074}, 40, 1 / upright, screen);
+        if (t[0] != 764 || t[1] != 139 || t[2] - t[0] != 895 || t[3] - t[1] != 454)
+            throw new AssertionError("turned " + java.util.Arrays.toString(t));
+        int[] back = DesktopShape.turned(t, 40, upright, screen);
+        if (back[2] - back[0] != 414 || back[3] - back[1] != 935) throw new AssertionError("turned back " + java.util.Arrays.toString(back));
+        // A picture not of the device's shape (800x800) turned: the device's, its longer side kept.
+        t = DesktopShape.turned(new int[] {100, 100, 900, 940}, 40, 1 / upright, screen);
+        if (t[2] - t[0] != 800 || t[3] - t[1] != 40 + Math.round(800 * upright))
+            throw new AssertionError("snapped " + java.util.Arrays.toString(t));
+        // No shape known: just swapped.
+        t = DesktopShape.turned(new int[] {100, 100, 900, 540}, 40, 0, screen);
+        if (t[2] - t[0] != 400 || t[3] - t[1] != 840) throw new AssertionError("swapped " + java.util.Arrays.toString(t));
+        // Too tall turned (a wide window's 2400x660 picture): smaller in the device's shape, at
+        // most 85% of the monitor's height, and moved up onto it.
+        t = DesktopShape.turned(new int[] {100, 700, 2500, 1400}, 40, upright, screen);
+        int tw = t[2] - t[0], th = t[3] - t[1] - 40;
+        if (t[3] - t[1] > Math.round(1440 * 0.85f) || Math.abs((float) tw / th - upright) > 0.01f || t[3] > 1440 || t[0] != 100)
+            throw new AssertionError("too tall turned " + java.util.Arrays.toString(t));
+        // Too wide turned on a portrait monitor: narrower in the device's shape, kept on it.
+        t = DesktopShape.turned(new int[] {600, 100, 1000, 1900}, 40, 1 / upright, new int[] {0, 0, 1080, 1920});
+        tw = t[2] - t[0]; th = t[3] - t[1] - 40;
+        if (tw > Math.round(1080 * 0.85f) || t[2] > 1080 || Math.abs((float) tw / th - 1 / upright) > 0.02f)
+            throw new AssertionError("too wide turned " + java.util.Arrays.toString(t));
+        // Which way up: as chosen, Portrait until then; kept by name.
+        if (DesktopShape.turns(DesktopShape.PORTRAIT) != 0) throw new AssertionError("portrait");
+        if (DesktopShape.turns(DesktopShape.LANDSCAPE) != 1) throw new AssertionError("landscape");
+        if (DesktopShape.next(DesktopShape.LANDSCAPE) != DesktopShape.PORTRAIT) throw new AssertionError("next");
+        for (int o = 0; o < 2; o++)
+            if (DesktopShape.parse(DesktopShape.key(o)) != o) throw new AssertionError("round trip " + o);
+        if (DesktopShape.parse(null) != DesktopShape.PORTRAIT) throw new AssertionError("unset");
+        if (DesktopShape.parse("auto") != DesktopShape.PORTRAIT) throw new AssertionError("old auto");
+        // A landscape window is the upright shape turned.
+        if (Math.abs(DesktopShape.aspect(IPHONE, DesktopShape.LANDSCAPE) - 1 / IPHONE) > 1e-4f) throw new AssertionError("turned");
+        if (DesktopShape.aspect(IPHONE, DesktopShape.PORTRAIT) != IPHONE) throw new AssertionError("upright");
         // Nothing to go by.
         if (DesktopShape.shaped(new int[] {0, 0, 0, 0}, 0, IPHONE, MONITOR) != null) throw new AssertionError("empty");
     }

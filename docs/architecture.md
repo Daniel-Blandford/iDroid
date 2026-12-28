@@ -319,16 +319,20 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   resized it before: an app may not resize its own window, but it may say where a new one
   opens, so the first window is opened again shaped, through `DesktopReshape`'s task. Each
   device keeps its own size (full screen, the size a window opened or arrived at, and the
-  app's own shape are not taken for one). iOS stays upright in it: the panel does not turn
-  with the monitor. The caption holds Home and App Switcher buttons for the iPhone and iPad
-  (the bottom edge's swipes, which a mouse makes badly: a press dragged from the very edge,
-  where the window resizes; a window shaped to the device is made at least wide enough for
-  them beside the caption's own buttons, `DesktopControls.captionWidth`, so a first one does
-  not hide them behind the handle) and a button that opens iDroid's settings for every
-  system. Its buttons take no keyboard focus, so no focus outline is drawn on them. A window
-  filling the display hides the caption, so the panel keeps the whole display: the iPhone's
-  and iPad's buttons are then behind a small handle at the top (pulled or clicked open,
-  closing after 5 s unused).
+  app's own shape are not taken for one) and its own way up. iOS stays upright in it: the
+  panel does not turn with the monitor. The caption holds Home and App Switcher buttons for
+  the iPhone and iPad (the bottom edge's swipes, which a mouse makes badly: a press dragged
+  from the very edge, where the window resizes; a window shaped to the device is made at
+  least wide enough for them beside the caption's own buttons,
+  `DesktopControls.captionWidth`, so a first one does not hide them behind the handle), an
+  orientation toggle for the iPhone and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop
+  has no Auto: a turn opens the window again with its picture's width and height swapped,
+  snapped to the device's shape and made smaller to fit the monitor (`DesktopShape.turned`),
+  as an app cannot resize its own window, through `DesktopReshape`'s task; full screen turns
+  in place) and a button that opens iDroid's settings for every system. Its buttons take no
+  keyboard focus, so no focus outline is drawn on them. A window filling the display hides
+  the caption, so the panel keeps the whole display: the iPhone's and iPad's buttons are
+  then behind a small handle at the top (pulled or clicked open, closing after 5 s unused).
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.

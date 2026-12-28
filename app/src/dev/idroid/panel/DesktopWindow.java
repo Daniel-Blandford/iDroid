@@ -20,17 +20,17 @@ import android.view.WindowMetrics;
  * first window, before anything has started in it, is opened again in a new task shaped like the
  * device (by way of DesktopReshape), and closed.
  *
- * The shape is the device's, upright. A shape the person gave the window is theirs: the size
- * it had when last left is noted for that device, and the window is opened at it again; the
- * size it was opened again at is not one the person gave it. Each device has its own, as the
- * system keeps only one size for the app.
+ * The shape is the device's held the way chosen in the caption (DesktopControls). A shape the
+ * person gave the window is theirs: the size it had when last left is noted for that device and
+ * way up, and the window is opened at it again; the size it was opened again at is not one the
+ * person gave it. Each device has its own, as the system keeps only one size for the app.
  */
 final class DesktopWindow {
     /** On the intent opened again, so it is shaped only once. */
     private static final String SHAPED = "dev.idroid.panel.extra.DESKTOP_SHAPED";
-    /** The size last left at, for each device (left-width-phone and so on). */
+    /** The size last left at, for each device and way up (left-width-phone-portrait and so on). */
     private static final String PREFS = "desktop-window", LEFT_WIDTH = "left-width-", LEFT_HEIGHT = "left-height-";
-    /** The size the window was last opened again at, for each device: not the person's. */
+    /** The size the window was last opened again at, for each device and way up: not the person's. */
     private static final String SHAPED_WIDTH = "shaped-width-", SHAPED_HEIGHT = "shaped-height-";
     /**
      * The caption's height when last seen: a window starting has no insets yet. Until one is
@@ -116,13 +116,14 @@ final class DesktopWindow {
 
     /**
      * Where a window of device's should be, from one at now's bounds: the size the person left
-     * it at for this device, or its shape (noted as given, not chosen: left); null
+     * it at for this device and way up, or its shape (noted as given, not chosen: left); null
      * where now is that already.
      */
     @android.annotation.TargetApi(30)
     private static Rect boundsFor(Activity a, WindowMetrics now, Device device) {
         Rect bounds = now.getBounds();
-        String way = key(device);
+        int orientation = DesktopControls.orientation(a, device);
+        String way = key(device, orientation);
         SharedPreferences p = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         int leftWidth = p.getInt(LEFT_WIDTH + way, 0), leftHeight = p.getInt(LEFT_HEIGHT + way, 0);
         if (leftWidth == bounds.width() && leftHeight == bounds.height())
@@ -135,7 +136,7 @@ final class DesktopWindow {
             int t = Math.max(max.top, Math.min(bounds.top, max.bottom - h));
             return new Rect(l, t, l + w, t + h);
         }
-        Rect to = shaped(a, now, p, bounds, max, aspect(a, device),
+        Rect to = shaped(a, now, p, bounds, max, DesktopShape.aspect(aspect(a, device), orientation),
                 DesktopControls.captionWidth(a, now, device));
         if (to != null)
             p.edit().putInt(SHAPED_WIDTH + way, to.width()).putInt(SHAPED_HEIGHT + way, to.height()).apply();
@@ -168,6 +169,29 @@ final class DesktopWindow {
         return onDesktop(a) ? a.getDisplay().getDisplayId() : -1;
     }
 
+    /**
+     * The iPhone or iPad was turned (DesktopControls) in a desktop window not filling its
+     * display: opens the window again turned, its picture's width and height swapped and
+     * snapped to the device's shape (made smaller to fit the monitor; DesktopShape.turned),
+     * where this one is, and closes this one,
+     * as an app cannot resize its own window; true if it did. In full screen the picture just
+     * turns.
+     */
+    static boolean turned(Activity a, Device device) {
+        if (Build.VERSION.SDK_INT < 30 || !onDesktop(a) || fillsDisplay(a)) return false;
+        WindowMetrics now = a.getWindowManager().getCurrentWindowMetrics();
+        Rect b = now.getBounds(), max = a.getWindowManager().getMaximumWindowMetrics().getBounds();
+        int[] r = DesktopShape.turned(new int[] {b.left, b.top, b.right, b.bottom},
+                caption(a, now, a.getSharedPreferences(PREFS, Context.MODE_PRIVATE)),
+                DesktopShape.aspect(device.aspect, DesktopControls.orientation(a, device)),
+                new int[] {max.left, max.top, max.right, max.bottom});
+        if (r == null) return false;
+        Rect to = new Rect(r[0], r[1], r[2], r[3]);
+        if (!openAgain(a, new Intent(a, MainActivity.class), to)) return false;
+        android.util.Log.i("iDroid", "desktop window " + now.getBounds() + " turned as " + to);
+        return true;
+    }
+
     /** The size a new window opened at, as the system gave it (left compares); null off a desktop. */
     static android.graphics.Point openedSize(Activity a) {
         if (Build.VERSION.SDK_INT < 30 || !onDesktop(a)) return null;
@@ -193,28 +217,33 @@ final class DesktopWindow {
         return caption;
     }
 
-    /** The preferences' suffix for a device: "phone" and so on. */
-    private static String key(Device device) {
-        return device.name().toLowerCase(java.util.Locale.ROOT);
+    /** The preferences' suffix for a device held one way up: "phone-portrait" and so on. */
+    private static String key(Device device, int orientation) {
+        return device.name().toLowerCase(java.util.Locale.ROOT) + "-" + DesktopShape.key(orientation);
     }
 
     /**
      * At onStop: notes the size a desktop window of device's (the system it was created for, not
-     * the one chosen since) is left at, taken as the person's from then on.
+     * the one chosen since), held orientation's way up (the window's, not one chosen since: a
+     * turn opens a window of its own, turned), is left at, taken as the person's from then on.
      */
-    static int left(Activity a, Device device, android.graphics.Point opened) {
+    static int left(Activity a, Device device, int orientation, android.graphics.Point opened) {
         if (!onDesktop(a)) return DesktopShape.KEEP;
         WindowMetrics now = a.getWindowManager().getCurrentWindowMetrics();
         Rect b = now.getBounds();
-        String way = key(device);
+        String way = key(device, orientation);
         SharedPreferences p = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         SharedPreferences.Editor e = p.edit();
         int caption = now.getWindowInsets().getInsets(WindowInsets.Type.captionBar()).top;
         if (caption > 0) e.putInt(CAPTION, caption);
         // Still the size it opened at: the system's (another device's, a window it was opened
         // from), not one the person gave it, so what was noted stays.
-        // A shape it was opened again at was not chosen either.
-        int[][] shaped = {{p.getInt(SHAPED_WIDTH + way, 0), p.getInt(SHAPED_HEIGHT + way, 0)}};
+        // A shape it was opened again at, for either way up, was not chosen either.
+        int[][] shaped = new int[2][];
+        for (int o = DesktopShape.PORTRAIT; o <= DesktopShape.LANDSCAPE; o++) {
+            String k = key(device, o);
+            shaped[o] = new int[] {p.getInt(SHAPED_WIDTH + k, 0), p.getInt(SHAPED_HEIGHT + k, 0)};
+        }
         Rect max = a.getWindowManager().getMaximumWindowMetrics().getBounds();
         int what = DesktopShape.left(opened == null ? null : new int[] {opened.x, opened.y}, b.width(), b.height(),
                 shaped, new int[] {max.width(), max.height()});

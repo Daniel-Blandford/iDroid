@@ -6,6 +6,7 @@ import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -13,11 +14,17 @@ import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 
 /**
  * A desktop monitor's window's controls (Samsung DeX, or another display in desktop windowing;
- * DesktopWindow.onDesktop): iDroid's settings, for every system, and for an iPhone or iPad iOS's
- * Home and App Switcher, whose swipes up from the bottom edge a mouse makes badly.
+ * DesktopWindow.onDesktop): iDroid's settings, for every system, and for an iPhone or iPad which
+ * way up it is held.
+ *
+ * Which way up: Portrait or Landscape (DesktopShape), one button showing the way it is held and
+ * turning it. A monitor never turns, so there is nothing to follow: this is how a game or a page
+ * is turned. A window opened after is shaped for the choice (DesktopWindow); one already open
+ * keeps its size, as an app may not resize it. Ctrl+Alt+R turns it as well.
  *
  * The controls are in the window's caption bar where Android lets an app draw there (Android
  * 15's transparent caption, after its own leading buttons, claimed from its drag by the system
@@ -25,17 +32,21 @@ import android.widget.LinearLayout;
  * handle over the top of the panel, which keeps the whole height; nowhere off a desktop.
  */
 final class DesktopControls {
-    private static final String PREFS = "desktop-window";
+    private static final String PREFS = "desktop-window", ORIENTATION = "orientation";
     /** How long the pulled-down controls stay after the last use. */
     private static final long DROP_SHOWN_MS = 5000;
     /** Between the caption's own button clusters, before our first control. */
     private static final int LEADING_GAP_DP = 8;
+    private static final int[] LABELS = {R.string.desktop_orientation_portrait, R.string.desktop_orientation_landscape};
+    private static final int[] ICONS = {R.drawable.nav_portrait,
+            R.drawable.nav_landscape};
 
     private final MainActivity activity;
     private final View content;
+    private final Runnable changed;
     private final Ui ui;
     private final FrameLayout bar;
-    /** An iPhone or iPad: Home and App Switcher are in its controls. */
+    /** Whether the device's picture turns with it held (iPhone, iPad): the orientation is chosen. */
     private final boolean turns;
     private final Device device;
     private LinearLayout choices;
@@ -47,7 +58,11 @@ final class DesktopControls {
     private final FrameLayout pill;
     private boolean dropOpen;
     private final Runnable closeDrop = () -> setDropOpen(false);
+    /** Which way up: shows it, and turns it. */
+    private ImageView turn;
+    private boolean keyDown;  // Ctrl+Alt+R's down was taken, so its up is too
 
+    /** Whether a device's picture turns with it held, so its orientation is chosen here. */
     /** The caption's own buttons' width, noted (captionRoom) for the next window's first shape. */
     private static final String CAPTION_BUTTONS = "caption-buttons";
     /** Their width until one is seen: Samsung DeX's (324 at 160 dpi), its app icon and menu, and minimise to close. */
@@ -70,7 +85,7 @@ final class DesktopControls {
         }
         if (own <= 0) own = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CAPTION_BUTTONS, 0);
         if (own <= 0) own = Math.round(CAPTION_BUTTONS_DP * dp);
-        int buttons = 3;  // Home, App Switcher, settings (buildChoices)
+        int buttons = 4;  // Home, App Switcher, orientation, settings (buildChoices)
         return own + Math.round((LEADING_GAP_DP + buttons * 36 + (buttons - 1) * 8 + LEADING_GAP_DP) * dp);
     }
 
@@ -78,15 +93,35 @@ final class DesktopControls {
         return device == Device.PHONE || device == Device.PAD;
     }
 
+    /** The orientation chosen on desktop monitors (DesktopShape), Portrait unless one was. */
+    static int orientation(Context c) {
+        return orientation(c, Device.current(c));
+    }
+
+    /**
+     * Which way up a device is held on a desktop, each its own; Portrait (as it stands) for one
+     * whose picture does not turn.
+     */
+    static int orientation(Context c, Device device) {
+        if (!turns(device)) return DesktopShape.PORTRAIT;
+        return DesktopShape.parse(c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(orientationKey(device), null));
+    }
+
+    private static String orientationKey(Device device) {
+        return ORIENTATION + "-" + device.name().toLowerCase(java.util.Locale.ROOT);
+    }
+
     /**
      * `content` is the view the panel is in, moved down below the bar while it shows; `root` the
-     * window's content frame holding it.
+     * window's content frame holding it. `changed` runs when the orientation has been chosen.
      */
-    DesktopControls(MainActivity activity, Device device, FrameLayout root, View content) {
+    DesktopControls(MainActivity activity, Device device, FrameLayout root, View content, Runnable changed) {
         this.activity = activity;
         this.turns = turns(device);
         this.device = device;
         this.content = content;
+        this.changed = changed;
         ui = new Ui(activity);
         bar = new FrameLayout(activity);
         bar.setVisibility(View.GONE);
@@ -208,6 +243,29 @@ final class DesktopControls {
         bar.requestApplyInsets();
     }
 
+    /** Ctrl+Alt+R steps the orientation on a desktop monitor, before the key reaches iOS. */
+    boolean key(KeyEvent e) {
+        if (!turns || e.getKeyCode() != KeyEvent.KEYCODE_R) return false;
+        if (e.getAction() == KeyEvent.ACTION_UP && keyDown) {
+            keyDown = false;
+            return true;
+        }
+        if (e.getAction() != KeyEvent.ACTION_DOWN || !e.isCtrlPressed() || !e.isAltPressed()
+                || e.isMetaPressed() || e.isShiftPressed() || !DesktopWindow.onDesktop(activity)) return false;
+        keyDown = true;
+        if (e.getRepeatCount() == 0) choose(DesktopShape.next(orientation(activity, device)), true);
+        return true;
+    }
+
+    private void choose(int orientation, boolean say) {
+        activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(orientationKey(device), DesktopShape.key(orientation)).apply();
+        if (turn != null) showChoice();
+        if (say) Toast.makeText(activity, activity.getString(R.string.desktop_orientation_now,
+                activity.getString(LABELS[orientation])), Toast.LENGTH_SHORT).show();
+        changed.run();
+    }
+
     /**
      * The choices, sized for the display's density as it is now: built again when it changes, as
      * moving between the phone's screen and a desktop monitor does without a new activity.
@@ -216,11 +274,13 @@ final class DesktopControls {
         if (choices != null && choices.getParent() != null) ((ViewGroup) choices.getParent()).removeView(choices);
         choices = new LinearLayout(activity);
         choices.setOrientation(LinearLayout.HORIZONTAL);
+        turn = null;
         if (turns) {
             // iOS's gestures from the bottom edge, which a mouse makes badly (a press dragged
             // from the very edge, where a desktop window resizes): Home, and the app switcher.
             say(control(R.drawable.nav_home, v -> activity.iosHome()), R.string.desktop_home);
             say(control(R.drawable.ic_tray_switcher, v -> activity.iosAppSwitcher()), R.string.nav_switcher);
+            turn = control(0, v -> choose(DesktopShape.next(orientation(activity, device)), false));
         }
         ImageView settings = control(R.drawable.nav_settings, v -> openSettings());
         String says = activity.getString(R.string.desktop_settings);
@@ -233,6 +293,7 @@ final class DesktopControls {
                     v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t))));
         bar.addView(choices, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(28), Gravity.CENTER));
+        if (turns) showChoice();
     }
 
     /** Names a button for its tooltip and a screen reader. */
@@ -282,6 +343,16 @@ final class DesktopControls {
         track.setColor(activity.getColor(R.color.quick_tile_top));
         track.setCornerRadius(ui.dp(14));
         return track;
+    }
+
+    /** The orientation button shows the way the device is held, and says what a click does. */
+    private void showChoice() {
+        int now = orientation(activity, device), next = DesktopShape.next(now);
+        turn.setImageResource(ICONS[now]);
+        String says = activity.getString(R.string.desktop_orientation_turn,
+                activity.getString(LABELS[now]), activity.getString(LABELS[next]));
+        turn.setContentDescription(says);
+        turn.setTooltipText(says);
     }
 
     /**

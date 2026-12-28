@@ -639,17 +639,23 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         draw();
     }
 
+    /** The orientation chosen on a desktop monitor changed (DesktopControls). */
+    void desktopOrientationChanged() {
+        cancelTouches();
+        syncRotation();
+    }
+
     /** The window may have moved display, or come to fill it, or stopped. */
     void windowModeChanged() {
         if (refreshDesktop()) {
             cancelTouches();
-            syncRotation();  // upright there, the display's way elsewhere
+            syncRotation();  // the way chosen in its caption holds there, the display's elsewhere
         }
     }
 
     /**
-     * In a desktop window (DesktopWindow.onDesktop), where iOS is upright; elsewhere the
-     * display's rotation holds. Kept, as working it out reads the configuration.
+     * In a desktop window (DesktopWindow.onDesktop), where the caption's orientation holds;
+     * elsewhere the display's rotation holds. Kept, as working it out reads the configuration.
      */
     private boolean desktop;
 
@@ -676,9 +682,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (!watch && !mac && !homeView && vision == null && remote == null && !portraitLocked) {
             Display d = getDisplay();
             // A desktop window (DesktopWindow.onDesktop: Samsung DeX, or Android's desktop on a
-            // monitor) never turns with the display: its window is shaped to the device, which
-            // is held upright, not as a phone turned on its side because the monitor is wide.
-            if (desktop && width > 0 && height > 0) return 0;
+            // monitor) never turns with the display: its window is shaped by hand, the device is
+            // held the way the window is, upright in a tall one, on its side in a wide one, not as
+            // a phone turned on its side because the monitor is wide.
+            // The way chosen in its caption (DesktopControls) holds over the window's shape.
+            if (desktop && width > 0 && height > 0)
+                return DesktopShape.turns(DesktopControls.orientation(getContext()));
             int rot = d != null ? d.getRotation() : Surface.ROTATION_0;
             q = rot & 3;
             boolean naturalLandscape = false;

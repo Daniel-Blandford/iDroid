@@ -47,6 +47,68 @@ final class DesktopShape {
         return new int[] {left, top, left + width, top + height};
     }
 
+    /**
+     * Bounds {left, top, right, bottom} of a window turned a quarter (DesktopWindow.turned): its
+     * picture's width and height swapped below the same caption, at the same top left, and
+     * snapped to the device's shape held the new way (aspect, width over height; none: as
+     * swapped), its longer side kept, so the picture fills it. Too large for the monitor (more
+     * than MAX_HEIGHT of it either way), it is made smaller in that shape; then moved onto the
+     * monitor. Null for a window or monitor of no size.
+     */
+    static int[] turned(int[] window, int caption, float aspect, int[] monitor) {
+        int pw = window[2] - window[0], ph = window[3] - window[1] - caption;
+        int mw = monitor[2] - monitor[0], mh = monitor[3] - monitor[1];
+        if (pw <= 0 || ph <= 0 || mw <= 0 || mh <= caption) return null;
+        int width = ph, height = pw;  // the picture's, swapped
+        if (aspect > 0) {
+            int longer = Math.max(width, height);
+            if (aspect >= 1) {
+                width = longer;
+                height = Math.max(1, Math.round(longer / aspect));
+            } else {
+                height = longer;
+                width = Math.max(1, Math.round(longer * aspect));
+            }
+        }
+        float fit = Math.min(1f, Math.min(mw * MAX_HEIGHT / width, (mh * MAX_HEIGHT - caption) / height));
+        width = Math.round(width * fit);
+        height = Math.round(height * fit) + caption;
+        int left = Math.max(monitor[0], Math.min(window[0], monitor[2] - width));
+        int top = Math.max(monitor[1], Math.min(window[1], monitor[3] - height));
+        return new int[] {left, top, left + width, top + height};
+    }
+
+    /**
+     * Which way up the device is held on a desktop monitor, chosen in the window's caption
+     * (DesktopControls): a desktop window does not turn, so there is no following the phone.
+     * Kept in preferences by name; Portrait until chosen.
+     */
+    static final int PORTRAIT = 0, LANDSCAPE = 1;
+    private static final String[] KEYS = {"portrait", "landscape"};
+
+    /** The quarter turns the device is held at. */
+    static int turns(int orientation) {
+        return orientation == LANDSCAPE ? 1 : 0;
+    }
+
+    /** The shape (width over height) of the device's picture held so, from its upright one. */
+    static float aspect(float upright, int orientation) {
+        return orientation == LANDSCAPE && upright > 0 ? 1 / upright : upright;
+    }
+
+    static int next(int orientation) {
+        return (valid(orientation) + 1) % KEYS.length;
+    }
+
+    static String key(int orientation) {
+        return KEYS[valid(orientation)];
+    }
+
+    static int parse(String key) {
+        for (int i = 0; i < KEYS.length; i++) if (KEYS[i].equals(key)) return i;
+        return PORTRAIT;
+    }
+
     /** What left does with a window's size as it stops (DesktopWindow.left). */
     static final int KEEP = 0, FORGET = 1, SAVE = 2;
 
@@ -99,5 +161,9 @@ final class DesktopShape {
         } catch (NumberFormatException e) {
             return fallback;
         }
+    }
+
+    private static int valid(int orientation) {
+        return orientation >= 0 && orientation < KEYS.length ? orientation : PORTRAIT;
     }
 }

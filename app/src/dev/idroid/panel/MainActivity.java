@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
     private int appliedThemeMode = ThemePrefs.SYSTEM;
     private GuestQuickActions quickActions;
     private PerformanceOverlay performance;
-    private DesktopControls desktopControls;  // a desktop monitor's window's controls
+    private DesktopControls desktopControls;  // a desktop monitor's window's controls: settings, orientation
     private HomeReady homeReady;
     private OrientationLockSync orientationLock;
     private int appliedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
@@ -487,9 +487,10 @@ public class MainActivity extends Activity {
         maxVolume = Math.max(1, audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
         sentVolume = getSharedPreferences("volume", MODE_PRIVATE).getFloat("sent", -1);
         Device device = Device.current(this);
-        // The system this window is (DesktopWindow.left): never the watch's window, which
-        // DesktopWindow neither shapes nor opens again.
+        // The system this window is (DesktopWindow.left, turned): never the watch's window,
+        // which DesktopWindow neither shapes nor opens again.
         windowDevice = this instanceof WatchActivity ? null : device;
+        windowOrientation = DesktopControls.orientation(this, device);  // and which way up
         tv = device == Device.TV;
         vision = device == Device.VISION;
         watch = device == Device.WATCH;
@@ -564,10 +565,11 @@ public class MainActivity extends Activity {
             overlayParams.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
             root.addView(performance, overlayParams);
             // The main window's desktop controls; the watch's window keeps its own (withControls).
-            desktopControls = new DesktopControls(this, device, root, content);
+            desktopControls = new DesktopControls(this, device, root, content, this::desktopOrientationChanged);
         }
         setContentView(root);
         if (desktopControls != null) desktopControls.attached();
+        desktopChanged();
         if (device == Device.PHONE && hasPip(this)) panel.onLayout(this::updatePip);
         if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
         applyImmersiveMode();
@@ -874,6 +876,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyShortcutEvent(KeyEvent e) {
+        if (desktopControls != null && desktopControls.key(e)) return true;
         // Android can offer a chord here instead of dispatchKeyEvent. System-reserved
         // shortcuts that never reach this window remain Android's.
         if (!watch && !mac && link != null && (gamepad.key(e) || panel.mouseKey(e) || link.keyboard.key(e))) return true;
@@ -882,6 +885,7 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (desktopControls != null && desktopControls.key(e)) return true;
         if (tv) {
             int code = e.getKeyCode();
             // Apple TV outputs fixed-level HDMI; let Android handle volume/mute keys from both
@@ -1452,12 +1456,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The window may have moved onto or off a desktop monitor. */
+    private void desktopChanged() {
+        boolean on = DesktopWindow.onDesktop(this);
+        if (orientationLock != null) orientationLock.setDesktop(on);
+    }
+
     @Override
     public void onMultiWindowModeChanged(boolean multi, Configuration config) {
         super.onMultiWindowModeChanged(multi, config);
         desktopArrived();
         if (panel != null) panel.windowModeChanged();
         if (desktopControls != null) desktopControls.windowChanged();
+        desktopChanged();
+    }
+
+    /** The orientation chosen on a desktop monitor (DesktopControls): the picture turns with it. */
+    private void desktopOrientationChanged() {
+        // A window opened again at the new way up's size, where it can be (DesktopWindow.turned).
+        if (windowDevice != null && DesktopWindow.turned(this, windowDevice)) return;
+        if (windowDevice != null) windowOrientation = DesktopControls.orientation(this, windowDevice);
+        if (panel != null) panel.desktopOrientationChanged();
+    }
+
+    @Override
+    public void onProvideKeyboardShortcuts(java.util.List<android.view.KeyboardShortcutGroup> data,
+            android.view.Menu menu, int deviceId) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId);
+        if (desktopControls == null || !DesktopControls.turns(Device.current(this)) || !DesktopWindow.onDesktop(this)) return;
+        android.view.KeyboardShortcutGroup g = new android.view.KeyboardShortcutGroup(getString(R.string.desktop_orientation_title));
+        g.addItem(new android.view.KeyboardShortcutInfo(getString(R.string.desktop_orientation_shortcut),
+                KeyEvent.KEYCODE_R, KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON));
+        data.add(g);
     }
 
     @Override
@@ -1505,6 +1535,7 @@ public class MainActivity extends Activity {
             applyImmersiveMode();  // or come to fill it, or stopped: the caption with it
         }
         if (panel != null) panel.windowModeChanged();
+        desktopChanged();
         if (newConfig.densityDpi != lastDensityDpi) {
             lastDensityDpi = newConfig.densityDpi;
             if (panel != null) panel.onDensityChanged();
@@ -2087,6 +2118,8 @@ public class MainActivity extends Activity {
      * before this window stops, whose size is still this one's.
      */
     private Device windowDevice;
+    /** Which way up this window shows it (DesktopControls), turned in place or not at all since. */
+    private int windowOrientation;
     /**
      * The size this window opened at, as the system gave it (DesktopWindow.left compares); its
      * own, not shared.
@@ -2118,7 +2151,7 @@ public class MainActivity extends Activity {
         if (timerWake != null) { timerWake.stop(); timerWake = null; }
         if (windowDevice != null) {
             // Once the person's size is saved, the opening size is theirs too if resized back to.
-            int what = DesktopWindow.left(this, windowDevice, openedSize);
+            int what = DesktopWindow.left(this, windowDevice, windowOrientation, openedSize);
             if (openedSize != null
                     && DesktopShape.openedAfter(what, new int[] {openedSize.x, openedSize.y}) == null)
                 openedSize = null;
