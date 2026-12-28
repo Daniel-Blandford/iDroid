@@ -164,6 +164,10 @@ use `GCMouse` directly. iDroid does not draw a cursor or turn clicks into touche
 If a typing keyboard also advertises a mouse, its pointer appears only after actual
 movement, a mouse button press or scrolling. Typing alone does not capture the pointer.
 
+In a desktop window (Samsung DeX, or Android's desktop on a monitor) the iPhone's and
+iPad's caption has Home and App Switcher buttons in place of the swipes up from the bottom
+edge.
+
 For the iPhone system pointer, enable **Settings → Accessibility → Touch → AssistiveTouch**
 in iOS. **Pointer Style** controls automatic hiding. **Always Show Menu** controls the
 floating menu button.
