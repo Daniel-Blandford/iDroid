@@ -314,13 +314,15 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   screen and a phone's pop-up windows are not. A free-form window on the device's own screen
   (a tablet's or a Googlebook's desktop windowing) is not one yet: Android has no public
   call for a window's mode, and it has not been tried on such a device. Such a window opens
-  in the device's shape (an iPhone portrait; a Mac its panel's, the running Mac's or else
-  the one its next boot takes on that monitor, 16:9 when neither is known) unless the person
-  resized it before: an app may not resize its own window, but it may say where a new one
-  opens, so the first window is opened again shaped, through `DesktopReshape`'s task. Each
-  device keeps its own size (full screen, the size a window opened or arrived at, and the
-  app's own shape are not taken for one) and its own way up. iOS stays upright in it: the
-  panel does not turn with the monitor. The caption holds Home and App Switcher buttons for
+  in the device's shape (an iPhone portrait; a Mac its panel's, the running Mac's (a
+  portrait one from the device's screen kept until its next boot) or else the one its next
+  boot takes on that monitor, 16:9 when neither is known) unless the person resized it
+  before: an app may not resize its own window, but it may say where a new one opens, so the
+  first window is opened again shaped, through `DesktopReshape`'s task. Each device keeps
+  its own size (full screen, the size a window opened or arrived at, and the app's own shape
+  are not taken for one) and its own way up. iOS stays upright in it: the panel does not
+  turn with the monitor.
+  The caption holds Home and App Switcher buttons for
   the iPhone and iPad (the bottom edge's swipes, which a mouse makes badly: a press dragged
   from the very edge, where the window resizes; a window shaped to the device is made at
   least wide enough for them beside the caption's own buttons, `DesktopControls.captionWidth`,

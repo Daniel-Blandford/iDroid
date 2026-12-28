@@ -136,7 +136,7 @@ final class DesktopWindow {
             int t = Math.max(max.top, Math.min(bounds.top, max.bottom - h));
             return new Rect(l, t, l + w, t + h);
         }
-        Rect to = shaped(a, now, p, bounds, max, DesktopShape.aspect(aspect(a, device), orientation),
+        Rect to = shaped(a, now, p, bounds, max, aspect(a, device, orientation),
                 DesktopControls.captionWidth(a, now, device));
         if (to != null)
             p.edit().putInt(SHAPED_WIDTH + way, to.width()).putInt(SHAPED_HEIGHT + way, to.height()).apply();
@@ -215,6 +215,15 @@ final class DesktopWindow {
         if (caption <= 0) caption = p.getInt(CAPTION, 0);
         if (caption <= 0) caption = Math.round(CAPTION_DP * a.getResources().getDisplayMetrics().density);
         return caption;
+    }
+
+    /**
+     * The width over height a window of device's is shaped to, held orientation's way up. A
+     * Mac's is its display's (aspect(a, device)), already the way it is held: the boot's
+     * geometry, landscape or portrait, kept until the next boot.
+     */
+    private static float aspect(Activity a, Device device, int orientation) {
+        return device == Device.MAC ? aspect(a, device) : DesktopShape.aspect(device.aspect, orientation);
     }
 
     /** The preferences' suffix for a device held one way up: "phone-portrait" and so on. */
