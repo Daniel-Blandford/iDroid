@@ -39,8 +39,17 @@ final class Mouse {
     /** Do not sum a batch. Each hardware sample has its own time and axes, including
      * relative axes that some hosts provide along with an absolute cursor position. */
     static void samples(MouseState state, int slot, MotionEvent e, boolean captured) {
+        samples(state, slot, e, captured, true);
+    }
+
+    /**
+     * withButtons false: the sample's buttons are left out (a desktop window's uncaptured
+     * mouse, whose presses are touches: PanelView.desktopPointer).
+     */
+    static void samples(MouseState state, int slot, MotionEvent e, boolean captured, boolean withButtons) {
         boolean relative = captured || e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE);
-        int action = e.getActionMasked(), button = e.getActionButton(), buttons = e.getButtonState();
+        int action = e.getActionMasked();
+        int button = withButtons ? e.getActionButton() : 0, buttons = withButtons ? e.getButtonState() : 0;
         for (int h = 0; h < e.getHistorySize(); h++) {
             state.sample(PanelView.timeOf(e, h), slot, action, button, buttons, relative,
                     e.getHistoricalX(h), e.getHistoricalY(h), e.getHistoricalAxisValue(MotionEvent.AXIS_RELATIVE_X, h),

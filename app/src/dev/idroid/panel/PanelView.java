@@ -654,6 +654,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             cancelTouches();
             syncRotation();  // the way chosen in its caption holds there, the display's elsewhere
         }
+        updateMouseCapture();  // a desktop window's mouse is not captured
     }
 
     /**
@@ -2802,7 +2803,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * iOS's pointer to where the pen is over the panel (an absolute position, turned as touches
      * are), with `buttons` held: an iPhone's pointer follows a hovering pen as it does a mouse.
      * In a desktop window it is turned to iOS's interface, which places an absolute pointer as
-     * it is turned (DesktopShape.pointer).
+     * it is turned (DesktopShape.pointer), as the mouse's is (desktopPointer).
      */
     private void penPointer(MotionEvent e, int i, int buttons) {
         float px = e.getX(i), py = e.getY(i);
@@ -2858,6 +2859,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     public boolean onGenericMotionEvent(MotionEvent e) {
         if (vision != null && (isMouseEvent(e) || e.getActionMasked() == MotionEvent.ACTION_SCROLL))
             return visionEvent(e);
+        if (desktopMouse(e)) return desktopPointer(e);
         if (!watch && !mac && Mouse.motion(e)) return mouseEvent(e, false);
         int action = e.getActionMasked();
         if ((pencil || penMouse) && e.getPointerCount() > 0 && isStylus(e, 0)
@@ -3109,6 +3111,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
             return visionEvent(e);
         }
+        if (desktopMouse(e)) return desktopPointer(e);
         if (remote != null) {
             int action = e.getActionMasked();
             synchronized (lock) {
@@ -3292,14 +3295,68 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     /** Which way iOS's interface is turned (MainActivity's; null where it is not watched). */
     private volatile InterfaceOrientation interfaceOrientation;
+    private final float[] desktopPoint = new float[2];  // desktopPointer's, on the UI thread
     private final float[] penPoint = new float[2];  // penPointer's, on the UI thread
 
     void setInterfaceOrientation(InterfaceOrientation io) {
         interfaceOrientation = io;
     }
 
+    /**
+     * A mouse over an iPhone's or iPad's desktop window (desktop). Such a window is one among
+     * others, so its mouse is not captured: it must be able to leave the window, and reach the
+     * window's own controls (the full-screen handle included).
+     */
+    private boolean desktopMouse(MotionEvent e) {
+        if (!iosDesktop() || hasPointerCapture() || !isMouseEvent(e)) return false;
+        mice.noticed(e.getDeviceId());  // a keyboard's dormant mouse is published on its first real sample
+        return true;
+    }
+
+    /**
+     * The uncaptured mouse of a desktop window: iOS's pointer goes where Android's cursor is
+     * over the panel, so it carries on from where the cursor comes in. The position is absolute;
+     * unlike a touch's, it is turned not to the upright panel but to iOS's interface, which
+     * places an absolute pointer as it is turned (DesktopShape.pointer, by what idroid-daemon
+     * reports: InterfaceOrientation). A press, its drag and release are a touch there (an iPhone
+     * takes a click at an absolute position for a long press); the wheel is iOS's, under the
+     * pointer, without the buttons, which are the touch's.
+     */
+    private boolean desktopPointer(MotionEvent e) {
+        if (link == null) return true;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_SCROLL) {
+            if (!mice.active()) return true;
+            int slot = mouseSlot(e.getDeviceId());
+            if (slot >= 0) Mouse.samples(mice, slot, e, false, false);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_BUTTON_PRESS
+                || action == MotionEvent.ACTION_BUTTON_RELEASE) return true;  // the press is the touch below
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE
+                || action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            sendContacts(e);
+            return true;
+        }
+        float px = e.getX(), py = e.getY();
+        if (!Float.isFinite(px) || !Float.isFinite(py)) return true;
+        float u, v;
+        int q;
+        synchronized (lock) {
+            float sw = screen.width(), sh = screen.height();
+            if (sw <= 0f || sh <= 0f) return true;
+            u = clamp01((px - screen.left) / sw);
+            v = clamp01((py - screen.top) / sh);
+            q = quarterTurns;
+        }
+        InterfaceOrientation io = interfaceOrientation;
+        DesktopShape.pointer(u, v, q & 3, io == null ? -1 : io.turns(), desktopPoint);
+        link.pointer(timeOf(e), 0, PanelLink.POINTER_ABSOLUTE, desktopPoint[0], desktopPoint[1]);
+        return true;
+    }
+
     private void updateMouseCapture() {
-        if (!mice.shouldCapture()) {
+        if (!mice.shouldCapture() || iosDesktop()) {
             if (hasPointerCapture()) releasePointerCapture();
         } else if (!hasPointerCapture() && hasWindowFocus()) {
             setFocusableInTouchMode(true);

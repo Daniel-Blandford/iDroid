@@ -350,9 +350,13 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   watched through `FolderWatch.java`, as Android keeps one watch a folder per process). Its buttons take no keyboard focus, so no
   focus outline is drawn on them. A window filling the display hides the caption, so the
   panel keeps the whole display: the iPhone's and iPad's buttons are then behind a small
-  handle at the top (pulled or clicked open, closing after 5 s unused). A hovering pen's
-  pointer on the iPhone (an absolute position) is turned there to iOS's interface, which
-  places an absolute pointer as it is turned (`DesktopShape.pointer`).
+  handle at the top (pulled or clicked open, closing after 5 s unused). An iPhone's or iPad's
+  desktop window does not capture the mouse, which can leave it as from any other window and
+  reach its handle in full screen: over the panel iOS's pointer is put where the cursor is (an
+  absolute position), a press is a touch there and the wheel goes in the mouse's reports
+  without the buttons; that position is turned to iOS's interface, which places an absolute
+  pointer as it is turned (`DesktopShape.pointer`), as is a hovering pen's on the iPhone. A
+  keyboard's dormant mouse is published on its first sample there.
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.
@@ -394,8 +398,8 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   termination notifications as devices come and go. Mouse reports carry timestamped relative
   motion, an eight-button mask and both scroll axes. The registry advertises the five
   standard Android button positions, extra positions as observed, and wheel axes
-  reported by the device. The panel never turns mouse input
-  into touches; iOS handles the pointer and clicks.
+  reported by the device. Outside a desktop window (above), the panel never turns mouse
+  input into touches; iOS handles the pointer and clicks.
 - **Stylus.** What an Android stylus means is decided in one place, `PenState` (plain Java,
   `tests/android/PenStateTest.java`); `PanelView` feeds it the pen's samples and carries out
   what it says. Nothing in it is particular to one brand of pen: it reads Android's stylus
