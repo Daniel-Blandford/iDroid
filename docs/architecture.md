@@ -323,16 +323,26 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   panel does not turn with the monitor. The caption holds Home and App Switcher buttons for
   the iPhone and iPad (the bottom edge's swipes, which a mouse makes badly: a press dragged
   from the very edge, where the window resizes; a window shaped to the device is made at
-  least wide enough for them beside the caption's own buttons,
-  `DesktopControls.captionWidth`, so a first one does not hide them behind the handle), an
-  orientation toggle for the iPhone and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop
-  has no Auto: a turn opens the window again with its picture's width and height swapped,
-  snapped to the device's shape and made smaller to fit the monitor (`DesktopShape.turned`),
-  as an app cannot resize its own window, through `DesktopReshape`'s task; full screen turns
-  in place) and a button that opens iDroid's settings for every system. Its buttons take no
-  keyboard focus, so no focus outline is drawn on them. A window filling the display hides
-  the caption, so the panel keeps the whole display: the iPhone's and iPad's buttons are
-  then behind a small handle at the top (pulled or clicked open, closing after 5 s unused).
+  least wide enough for them beside the caption's own buttons, `DesktopControls.captionWidth`,
+  so a first one does not hide them behind the handle), an orientation toggle for the iPhone
+  and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop has no Auto: a turn opens
+  the window again with its picture's width and height swapped, snapped to the device's
+  shape and made smaller to fit the monitor (`DesktopShape.turned`), as an app cannot resize
+  its own window, through `DesktopReshape`'s task; full screen turns in place) and a button
+  that opens iDroid's settings for every system. Its buttons take no keyboard focus, so no
+  focus outline is drawn on them. A window filling the display hides the caption, so the
+  panel keeps the whole display: the iPhone's and iPad's buttons are then behind a small
+  handle (pulled or clicked open, closing after 5 s unused), at the edge chosen for the
+  Mac's bar (`mac_bar_edge`, top, left or right).
+- **Mac in a desktop window (`MacControls.java`).** The key bar's row moves into the middle
+  of the window's caption where it fits beside the caption's buttons, and back to the
+  pull-down bar where it does not; the pull-down handle and the keyboard button are not
+  shown while it is there. With a physical keyboard connected (any external alphabetic
+  input device, as DeX's configuration may not say), the keys it has are left out of the
+  bar: only 文, Clipboard and ⌥↔⌘ stay. A full-screen window has no caption, so its
+  settings button is on the pull-down bar instead and the panel keeps the whole height.
+  Settings can put the pull-down handle and its bar on the left or right edge instead of the
+  top (`mac_bar_edge`), the bar then a column, clear of a caption.
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.

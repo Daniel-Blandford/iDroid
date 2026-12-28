@@ -32,6 +32,24 @@ import android.widget.Toast;
  * handle over the top of the panel, which keeps the whole height; nowhere off a desktop.
  */
 final class DesktopControls {
+    /**
+     * Controls of the system's own put in the middle of the caption where they fit between its
+     * button clusters and ours (the Mac's keys, MacControls), and otherwise left where they were.
+     */
+    interface Center {
+        /** The controls, in a view of their own: moved into the caption, and back out of it. */
+        View view();
+
+        /** Now in the caption, or not: false is said once they are out of it. */
+        void placed(boolean inCaption);
+
+        /** The caption's settings button is not shown (a full-screen window has no caption): true. */
+        void settingsElsewhere(boolean elsewhere);
+
+        /** `resized` is run when the controls' width changes, so where they go is decided again. */
+        void setOnResized(Runnable resized);
+    }
+
     private static final String PREFS = "desktop-window", ORIENTATION = "orientation";
     /** How long the pulled-down controls stay after the last use. */
     private static final long DROP_SHOWN_MS = 5000;
@@ -57,7 +75,26 @@ final class DesktopControls {
     private final LinearLayout drop;
     private final FrameLayout pill;
     private boolean dropOpen;
+    /** The edge the handle hangs from: MacControls' setting, for every system (EDGES). */
+    private int edge = TOP;
+    private static final int TOP = 0, LEFT = 1, RIGHT = 2;
+    private final android.content.SharedPreferences panelPrefs;
+    private final android.content.SharedPreferences.OnSharedPreferenceChangeListener edgeChanged =
+            (prefs, key) -> {
+                if (key == null || MacControls.PREF_BAR_EDGE.equals(key)) applyEdge();
+            };
     private final Runnable closeDrop = () -> setDropOpen(false);
+    /** The caption's middle, holding a Center's controls where they fit. */
+    private final FrameLayout middle;
+    private Center center;
+    /** On a desktop monitor, with the caption's settings button not shown (a Mac's full screen). */
+    private boolean settingsElsewhere;
+    /** Where the caption's trailing buttons begin, from the last look at it; 0: not in it. */
+    private int trailingEdge;
+    private final View.OnLayoutChangeListener exclude = (v, l, t, r, b, ol, ot, or, ob) -> {
+        if (Build.VERSION.SDK_INT >= 29)
+            v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t)));
+    };
     /** Which way up: shows it, and turns it. */
     private ImageView turn;
     private boolean keyDown;  // Ctrl+Alt+R's down was taken, so its up is too
@@ -71,7 +108,7 @@ final class DesktopControls {
     /**
      * How wide a desktop window of device's must be for its controls to fit in the caption beside
      * the caption's own buttons (captionRoom), in pixels; 0 for one with no row to fit (the
-     * Mac's settings alone). The caption's buttons are the window's where it says
+     * Mac's settings go in its own bar). The caption's buttons are the window's where it says
      * (Android 15), else the last ones seen, else Samsung DeX's.
      */
     static int captionWidth(android.app.Activity a, android.view.WindowMetrics now, Device device) {
@@ -126,6 +163,9 @@ final class DesktopControls {
         bar = new FrameLayout(activity);
         bar.setVisibility(View.GONE);
         bar.setBackgroundColor(0xff000000);
+        middle = new FrameLayout(activity);
+        bar.addView(middle, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         pill = new FrameLayout(activity);
         GradientDrawable pillBg = new GradientDrawable();
         pillBg.setColor(0xEB0A0A0C);
@@ -135,13 +175,7 @@ final class DesktopControls {
         pill.setVisibility(View.GONE);
         drop = new LinearLayout(activity);
         drop.setVisibility(View.GONE);
-        drop.setOrientation(LinearLayout.VERTICAL);
-        drop.setGravity(Gravity.CENTER_HORIZONTAL);
-        drop.addView(handle(), new LinearLayout.LayoutParams(ui.dp(56), ui.dp(16)));
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        pl.topMargin = ui.dp(4);
-        drop.addView(pill, pl);
+        panelPrefs = activity.getSharedPreferences("panel", Context.MODE_PRIVATE);
         buildChoices();
         bar.setOnApplyWindowInsetsListener((v, insets) -> {
             place(insets);
@@ -150,6 +184,72 @@ final class DesktopControls {
         root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, Gravity.TOP));
         root.addView(drop, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        applyEdge();
+        panelPrefs.registerOnSharedPreferenceChangeListener(edgeChanged);
+    }
+
+    /** The activity is going: the setting is no longer followed. */
+    void detach() {
+        panelPrefs.unregisterOnSharedPreferenceChangeListener(edgeChanged);
+    }
+
+    /**
+     * Hangs the handle from the edge chosen in Settings (MacControls.PREF_BAR_EDGE, the Mac's key
+     * bar's as well): the top's middle, or the middle of the left or right side, where the
+     * choices then stand in a column.
+     */
+    private void applyEdge() {
+        String chosen = panelPrefs.getString(MacControls.PREF_BAR_EDGE, MacControls.EDGES[TOP]);
+        edge = TOP;
+        for (int i = 0; i < MacControls.EDGES.length; i++) if (MacControls.EDGES[i].equals(chosen)) edge = i;
+        boolean side = edge != TOP;
+        drop.removeAllViews();
+        drop.setOrientation(side ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        drop.setGravity(side ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams hl = side ? new LinearLayout.LayoutParams(ui.dp(16), ui.dp(56))
+                : new LinearLayout.LayoutParams(ui.dp(56), ui.dp(16));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (edge == TOP) pl.topMargin = ui.dp(4);
+        else if (edge == LEFT) pl.leftMargin = ui.dp(4);
+        else pl.rightMargin = ui.dp(4);
+        if (edge == RIGHT) {
+            drop.addView(pill, pl);
+            drop.addView(handle(), hl);
+        } else {
+            drop.addView(handle(), hl);
+            drop.addView(pill, pl);
+        }
+        FrameLayout.LayoutParams dl = (FrameLayout.LayoutParams) drop.getLayoutParams();
+        if (dl != null) {
+            dl.gravity = edge == TOP ? Gravity.TOP | Gravity.CENTER_HORIZONTAL
+                    : (edge == LEFT ? Gravity.LEFT : Gravity.RIGHT) | Gravity.CENTER_VERTICAL;
+            drop.setLayoutParams(dl);
+        }
+        if (choices.getParent() == pill) stack(side);
+        bar.requestApplyInsets();
+    }
+
+    /** The choices in a row (the caption's, the top's), or a column (a side's). */
+    private void stack(boolean column) {
+        choices.setOrientation(column ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        for (int i = 0; i < choices.getChildCount(); i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.dp(36),
+                    column ? ui.dp(28) : ViewGroup.LayoutParams.MATCH_PARENT);
+            if (i > 0) {
+                if (column) lp.topMargin = ui.dp(8);
+                else lp.leftMargin = ui.dp(8);
+            }
+            choices.getChildAt(i).setLayoutParams(lp);
+        }
+        ViewGroup.LayoutParams cl = choices.getLayoutParams();
+        if (cl != null) {
+            int h = column ? ViewGroup.LayoutParams.WRAP_CONTENT : ui.dp(28);
+            if (cl.height != h) {
+                cl.height = h;
+                choices.setLayoutParams(cl);
+            }
+        }
     }
 
     /**
@@ -157,42 +257,55 @@ final class DesktopControls {
      * A click, or a pull down, shows the choices; a click hides them.
      */
     private View handle() {
+        boolean side = edge != TOP;
+        int hug = edge == LEFT ? Gravity.LEFT : edge == RIGHT ? Gravity.RIGHT : Gravity.TOP;
         FrameLayout zone = new FrameLayout(activity);  // larger than the notch, to be easy to hit
         View notch = new View(activity);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xFF000000);
         float r = ui.dp(6);
-        bg.setCornerRadii(new float[] {0, 0, 0, 0, r, r, r, r});  // rounded below, away from the top
+        // Rounded on the side away from the edge it hangs from.
+        bg.setCornerRadii(edge == LEFT ? new float[] {0, 0, r, r, r, r, 0, 0}
+                : edge == RIGHT ? new float[] {r, r, 0, 0, 0, 0, r, r}
+                : new float[] {0, 0, 0, 0, r, r, r, r});
         notch.setBackground(bg);
-        zone.addView(notch, new FrameLayout.LayoutParams(ui.dp(56), ui.dp(8),
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        zone.addView(notch, new FrameLayout.LayoutParams(side ? ui.dp(8) : ui.dp(56), side ? ui.dp(56) : ui.dp(8),
+                hug | (side ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL)));
         View grabber = new View(activity);
         GradientDrawable g = new GradientDrawable();
         g.setColor(0x66FFFFFF);
         g.setCornerRadius(ui.dp(1));
         grabber.setBackground(g);
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(ui.dp(22), ui.dp(2),
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        gl.topMargin = ui.dp(3);
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(side ? ui.dp(2) : ui.dp(22),
+                side ? ui.dp(22) : ui.dp(2), hug | (side ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL));
+        if (edge == LEFT) gl.leftMargin = ui.dp(3);
+        else if (edge == RIGHT) gl.rightMargin = ui.dp(3);
+        else gl.topMargin = ui.dp(3);
         zone.addView(grabber, gl);
         String says = activity.getString(R.string.desktop_controls_handle);
         zone.setContentDescription(says);
         zone.setTooltipText(says);
         zone.setFocusable(false);
         zone.setOnTouchListener(new View.OnTouchListener() {
-            private float downY;
+            private float downX, downY;
+
+            /** How far the pointer went away from the edge the handle hangs from. */
+            private float inward(android.view.MotionEvent e) {
+                return edge == LEFT ? e.getRawX() - downX : edge == RIGHT ? downX - e.getRawX() : e.getRawY() - downY;
+            }
 
             @Override
             public boolean onTouch(View v, android.view.MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
                         downY = e.getRawY();
                         return true;
                     case android.view.MotionEvent.ACTION_MOVE:
-                        if (!dropOpen && e.getRawY() - downY >= ui.dp(12)) setDropOpen(true);
+                        if (!dropOpen && inward(e) >= ui.dp(12)) setDropOpen(true);
                         return true;
                     case android.view.MotionEvent.ACTION_UP:
-                        if (Math.abs(e.getRawY() - downY) < ui.dp(12)) setDropOpen(!dropOpen);
+                        if (Math.abs(inward(e)) < ui.dp(12)) setDropOpen(!dropOpen);
                         return true;
                     default:
                         return true;
@@ -234,6 +347,25 @@ final class DesktopControls {
     /** The window may have moved display, or become or stopped being a desktop one. */
     void windowChanged() {
         attached();
+        bar.requestApplyInsets();
+    }
+
+    /** Controls to put in the caption's middle where they fit, in place of any before; null: none. */
+    void setCenter(Center c) {
+        if (center != null) {
+            View v = center.view();
+            if (v.getParent() == middle) {
+                v.removeOnLayoutChangeListener(exclude);
+                middle.removeView(v);
+            }
+            center.setOnResized(null);
+            center.placed(false);
+        }
+        center = c;
+        if (c != null) {
+            c.setOnResized(bar::requestApplyInsets);
+            c.settingsElsewhere(settingsElsewhere);
+        }
         bar.requestApplyInsets();
     }
 
@@ -368,7 +500,8 @@ final class DesktopControls {
         boolean inCaption = leading >= 0;
         // A caption (the phone's own desktop windowing too) is kept clear of iOS. Without room in
         // it, an iPhone's or iPad's choices are behind a pull-down handle over the top of the
-        // panel, which keeps the height; settings alone (the Mac's) are left out there.
+        // panel, which keeps the height; settings alone (the Mac's) go in the system's own bar
+        // instead (MacControls).
         int height = caption;
         boolean floating = show && !inCaption && turns;
         ViewGroup into = floating ? pill : bar;
@@ -376,13 +509,15 @@ final class DesktopControls {
             if (choices.getParent() != null) ((ViewGroup) choices.getParent()).removeView(choices);
             into.addView(choices, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ui.dp(28), Gravity.CENTER));
+            stack(floating && edge != TOP);
         }
         if (!floating && dropOpen) setDropOpen(false);
         drop.setVisibility(floating ? View.VISIBLE : View.GONE);
         if (floating) {
             FrameLayout.LayoutParams dl = (FrameLayout.LayoutParams) drop.getLayoutParams();
-            if (dl.topMargin != caption) {
-                dl.topMargin = caption;
+            int top = edge == TOP ? caption : 0;  // a side's handle is centred on the whole height
+            if (dl.topMargin != top) {
+                dl.topMargin = top;
                 drop.setLayoutParams(dl);
             }
         }
@@ -397,6 +532,10 @@ final class DesktopControls {
                 choices.setLayoutParams(cp);
             }
         }
+        placeCenter(inCaption ? leading : -1);
+        boolean was = settingsElsewhere;
+        settingsElsewhere = show && !inCaption && !turns;
+        if (was != settingsElsewhere && center != null) center.settingsElsewhere(settingsElsewhere);
         bar.setBackgroundColor(inCaption ? 0 : 0xff000000);  // the caption is drawn over either
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) bar.getLayoutParams();
         if (lp.height != height) {
@@ -411,7 +550,39 @@ final class DesktopControls {
         }
     }
 
-    /** The choices' width as the caption's row. */
+    /**
+     * Puts the Center's controls in the middle of the caption when they fit between our choices
+     * (after the leading buttons, which end at `leading`; -1: not in the caption) and the
+     * trailing buttons, and takes them out of it when they do not.
+     */
+    private void placeCenter(int leading) {
+        if (center == null) return;
+        View keys = center.view();
+        boolean fits = false;
+        if (leading >= 0 && trailingEdge > 0) {
+            int width = activity.getWindowManager().getCurrentWindowMetrics().getBounds().width();
+            keys.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            int gap = ui.dp(LEADING_GAP_DP), w = keys.getMeasuredWidth(), from = (width - w) / 2;
+            fits = w > 0 && from >= leading + gap + rowWidth() + gap && from + w <= trailingEdge - gap;
+        }
+        ViewGroup parent = (ViewGroup) keys.getParent();
+        if (fits && parent != middle) {
+            if (parent != null) parent.removeView(keys);
+            center.placed(true);
+            middle.addView(keys, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ui.dp(28), Gravity.CENTER));
+            keys.addOnLayoutChangeListener(exclude);
+        } else if (!fits && parent == middle) {
+            keys.removeOnLayoutChangeListener(exclude);
+            middle.removeView(keys);
+            center.placed(false);
+        }
+    }
+
+    /**
+     * The choices' width as the caption's row (stack's sizes), not as they stand: a side's handle
+     * holds them in a column, one button wide.
+     */
     private int rowWidth() {
         int shown = 0;
         for (int i = 0; i < choices.getChildCount(); i++)
@@ -436,6 +607,7 @@ final class DesktopControls {
             if (r.left <= 0) leading = Math.max(leading, r.right);
             if (r.right >= width) trailing = Math.min(trailing, r.left);
         }
+        trailingEdge = trailing;
         int own = leading + width - trailing;  // the caption's own buttons, for a window's first shape
         if (own > 0 && own != activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(CAPTION_BUTTONS, 0))
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(CAPTION_BUTTONS, own).apply();

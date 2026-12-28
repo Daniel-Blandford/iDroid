@@ -369,9 +369,11 @@ public class MainActivity extends Activity {
         macControls.setOnBarChange(null);
         if (wasBar) macControls.closeBar();
         macControls.releaseAllKeys();
+        if (desktopControls != null) desktopControls.setCenter(null);
         macRoot.removeView(macControls);
         macControls = newMacControls();
         macRoot.addView(macControls);
+        if (desktopControls != null) desktopControls.setCenter(macControls.captionKeys());
         if (wasKeyboard) macControls.setKeyboardOpen(true);
         else if (wasBar) macControls.setBarOpen(true);
         if (external != null) external.refreshState();
@@ -566,6 +568,7 @@ public class MainActivity extends Activity {
             root.addView(performance, overlayParams);
             // The main window's desktop controls; the watch's window keeps its own (withControls).
             desktopControls = new DesktopControls(this, device, root, content, this::desktopOrientationChanged);
+            if (macControls != null) desktopControls.setCenter(macControls.captionKeys());
         }
         setContentView(root);
         if (desktopControls != null) desktopControls.attached();
@@ -1460,6 +1463,7 @@ public class MainActivity extends Activity {
     private void desktopChanged() {
         boolean on = DesktopWindow.onDesktop(this);
         if (orientationLock != null) orientationLock.setDesktop(on);
+        if (macControls != null) macControls.updateHardwareKeyboard(getResources().getConfiguration());
     }
 
     @Override
@@ -2235,6 +2239,7 @@ public class MainActivity extends Activity {
         if (camera != null) { camera.close(); camera = null; }
         if (keyCapture != null) { keyCapture.stop(); keyCapture = null; }
         if (batteryDialog != null) { batteryDialog.dismiss(); batteryDialog = null; }
+        if (desktopControls != null) desktopControls.detach();
         if (mac && isFinishing()) ExternalDisplay.setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY);
         super.onDestroy();
     }
