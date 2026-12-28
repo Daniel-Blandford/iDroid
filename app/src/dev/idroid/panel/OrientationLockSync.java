@@ -57,7 +57,8 @@ final class OrientationLockSync {
     private final Runnable resyncOrientation;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private ContentObserver settingsObserver;
-    private FileObserver fileObserver;
+    private FolderWatch.Listener fileListener;
+    private File watchedDir;
     private Runnable pendingPushTask;
     private Runnable reconcileTask;
     private boolean started;
@@ -97,7 +98,6 @@ final class OrientationLockSync {
         return initialRequestedOrientation();
     }
 
-    @SuppressWarnings("deprecation")  // FileObserver(File, int) requires API 29
     void start() {
         Uri uri = Settings.System.getUriFor(Settings.System.ACCELEROMETER_ROTATION);
         File dir = device.home(app);
@@ -109,34 +109,36 @@ final class OrientationLockSync {
                 onAndroidSettingChanged();
             }
         };
-        FileObserver fo = new FileObserver(dir.getPath(), FileObserver.CLOSE_WRITE | FileObserver.MOVED_TO) {
-            @Override
-            public void onEvent(int event, String path) {
-                if (FILE_NAME.equals(path)) onGuestFileChanged();
-            }
+        FolderWatch.Listener fo = (event, name) -> {
+            if (FILE_NAME.equals(name) && (event & (FileObserver.CLOSE_WRITE | FileObserver.MOVED_TO)) != 0)
+                onGuestFileChanged();
         };
 
         synchronized (STATE_LOCK) {
             if (started) return;
             started = true;
             settingsObserver = so;
-            fileObserver = fo;
+            fileListener = fo;
+            watchedDir = dir;
         }
         if (uri != null) {
             app.getContentResolver().registerContentObserver(uri, false, so);
         }
-        fo.startWatching();
+        FolderWatch.add(dir, fo);
     }
 
     void stop() {
         ContentObserver so;
-        FileObserver fo;
+        FolderWatch.Listener fo;
+        File dir;
         synchronized (STATE_LOCK) {
             started = false;
             so = settingsObserver;
             settingsObserver = null;
-            fo = fileObserver;
-            fileObserver = null;
+            fo = fileListener;
+            fileListener = null;
+            dir = watchedDir;
+            watchedDir = null;
             if (pendingPushTask != null && sharedState != null) {
                 sharedState.onPushFailed();  // sent again on the next start
             }
@@ -144,7 +146,7 @@ final class OrientationLockSync {
             cancelReconcileLocked();
         }
         if (so != null) app.getContentResolver().unregisterContentObserver(so);
-        if (fo != null) fo.stopWatching();
+        if (fo != null) FolderWatch.remove(dir, fo);
     }
 
     /** After Kernel.boot: `fresh` when this process booted a new system just now. */

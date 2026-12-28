@@ -202,6 +202,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private final Matrix frameMatrix = new Matrix();
     private boolean portraitLocked;   // UI thread
     private int quarterTurns;          // guarded by lock: 0=portrait, 1=90deg CCW, 2=180deg, 3=90deg CW
+    // guarded by lock: the way iOS is told the device is held, quarterTurns but where a desktop
+    // window is turned for the front app (heldQuarterTurns)
+    private int heldTurns;
     private boolean surfaceReady;      // guarded by lock
     private SurfaceHolder externalHolder;  // guarded by lock; the external display macOS or tvOS is on
     private int externalWidth, externalHeight;  // guarded by lock
@@ -516,7 +519,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int q;
         synchronized (lock) {
             this.link = link;
-            q = quarterTurns;
+            q = heldTurns;
         }
         if (link != null) link.setDisplayQuarterTurns(q);
         onConnection(link, 0);
@@ -677,6 +680,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         syncRotation();
     }
 
+    /**
+     * The way the device is held, as iOS is told, for a picture turned q: a desktop window's is
+     * the way chosen in its caption even while it is turned for the front app (DesktopShape.follow),
+     * so iOS turns back the way chosen once an app lets it; elsewhere the picture's.
+     */
+    private int heldQuarterTurns(int q, int width, int height) {
+        if (desktop && width > 0 && height > 0 && !watch && !mac && !homeView && remote == null && !portraitLocked)
+            return DesktopShape.turns(DesktopControls.held(getContext()));
+        return q;
+    }
+
     private int displayQuarterTurns(int width, int height) {
         int q = 0;
         if (!watch && !mac && !homeView && vision == null && remote == null && !portraitLocked) {
@@ -686,8 +700,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // held the way the window is, upright in a tall one, on its side in a wide one, not as
             // a phone turned on its side because the monitor is wide.
             // The way chosen in its caption (DesktopControls) holds over the window's shape.
-            if (desktop && width > 0 && height > 0)
-                return DesktopShape.turns(DesktopControls.orientation(getContext()));
+            if (desktop && width > 0 && height > 0) {
+                InterfaceOrientation io = interfaceOrientation;
+                return DesktopShape.pictureTurns(DesktopControls.orientation(getContext()),
+                        io == null ? -1 : io.turns());
+            }
             int rot = d != null ? d.getRotation() : Surface.ROTATION_0;
             q = rot & 3;
             boolean naturalLandscape = false;
@@ -1004,6 +1021,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** The panel's rectangle, centered in the view. */
     private void layoutScreen(int width, int height) {
         int q = displayQuarterTurns(width, height);
+        int held = heldQuarterTurns(q, width, height);
         float aspect = defaultAspect;
         int panelWidth = 0, panelHeight = 0;
         long hostSize = 0;  // the host's, where the layout is made for it
@@ -1085,6 +1103,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
             // Readers must see the transform and its fitted rectangle together.
             quarterTurns = q;
+            heldTurns = held;
             target = link;
             screen.set(l, t, r, b);
             layoutWidth = width;
@@ -1093,7 +1112,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             outline.rewind();
             if (watch) outline.addRoundRect(screen, (r - l) * WATCH_CORNER, (r - l) * WATCH_CORNER, android.graphics.Path.Direction.CW);
         }
-        if (target != null) target.setDisplayQuarterTurns(q);
+        if (target != null) target.setDisplayQuarterTurns(held);
         pixelScale = panelWidth > 0 ? (r - l) / (float) panelWidth : 0;
         placeLayer();
         Runnable told = onLayout;
@@ -2169,7 +2188,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (previous != null) removeCallbacks(previous);
         if (isConnected) {
             int q;
-            synchronized (lock) { q = quarterTurns; }
+            synchronized (lock) { q = heldTurns; }
             source.setDisplayQuarterTurns(q);
             postDelayed(next, readyAtLatest);
         }
@@ -2500,6 +2519,26 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      */
     void backEnd(boolean commit) {
         slots.backEnd(commit);
+    }
+
+    /** Between the two presses of switcherByHome(), well inside SpringBoard's double press. */
+    private static final long HOME_DOUBLE_PRESS_MS = 120;
+
+    /**
+     * iOS's app switcher by pressing Home twice, which SpringBoard takes in any orientation and
+     * which closes the switcher again when it is open. appSwitcher()'s swipe comes up from the
+     * panel's bottom edge, which is the side of iOS's interface while it is on its side, where
+     * it does nothing: a desktop window's caption (DesktopControls) is used in either.
+     */
+    void switcherByHome() {
+        if (!showsIos() || remote != null) return;
+        link.key(PanelLink.USAGE_HOME, true);
+        link.key(PanelLink.USAGE_HOME, false);
+        postDelayed(() -> {
+            if (!showsIos()) return;
+            link.key(PanelLink.USAGE_HOME, true);
+            link.key(PanelLink.USAGE_HOME, false);
+        }, HOME_DOUBLE_PRESS_MS);
     }
 
     void appSwitcher() {
@@ -3246,6 +3285,13 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     @Override public void mouseReport(long nanos, int slot, int buttons, float dx, float dy, float sx, float sy) {
         link.mouseReport(nanos, slot, buttons, dx, dy, sx, sy);
+    }
+
+    /** Which way iOS's interface is turned (MainActivity's; null where it is not watched). */
+    private volatile InterfaceOrientation interfaceOrientation;
+
+    void setInterfaceOrientation(InterfaceOrientation io) {
+        interfaceOrientation = io;
     }
 
     private void updateMouseCapture() {

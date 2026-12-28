@@ -322,17 +322,35 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   app's own shape are not taken for one) and its own way up. iOS stays upright in it: the
   panel does not turn with the monitor. The caption holds Home and App Switcher buttons for
   the iPhone and iPad (the bottom edge's swipes, which a mouse makes badly: a press dragged
-  from the very edge, where the window resizes; a window shaped to the device is made at
-  least wide enough for them beside the caption's own buttons,
-  `DesktopControls.captionWidth`, so a first one does not hide them behind the handle), an
-  orientation toggle for the iPhone and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop
-  has no Auto: a turn opens the window again with its picture's width and height swapped,
-  snapped to the device's shape and made smaller to fit the monitor (`DesktopShape.turned`),
-  as an app cannot resize its own window, through `DesktopReshape`'s task; full screen turns
-  in place) and a button that opens iDroid's settings for every system. Its buttons take no
-  keyboard focus, so no focus outline is drawn on them. A window filling the display hides
-  the caption, so the panel keeps the whole display: the iPhone's and iPad's buttons are
-  then behind a small handle at the top (pulled or clicked open, closing after 5 s unused).
+  from the very edge, where the window resizes; App Switcher is Home pressed twice,
+  `PanelView.switcherByHome`, which SpringBoard takes with iOS on its side too, where the
+  quick actions' swipe up from the panel's bottom does nothing; a window shaped to the device is made at
+  least wide enough for them beside the caption's own buttons, `DesktopControls.captionWidth`,
+  so a first one does not hide them behind the handle), an orientation toggle for the iPhone
+  and iPad (Portrait or Landscape, Ctrl+Alt+R; a desktop has no Auto: a turn opens
+  the window again with its picture's width and height swapped, snapped to the device's
+  shape and made smaller to fit the monitor (`DesktopShape.turned`), as an app cannot resize
+  its own window, through `DesktopReshape`'s task; full screen turns in place) and a button
+  that opens iDroid's settings for every system. The way chosen is the way the device is
+  held, as iOS and its motion sensors are told; the window follows the app in front: an app
+  that turns iOS's interface on its side or upright turns the window that way for as long as
+  it does (`DesktopShape.follow`, half a second after the turn so an app opening or closing
+  does not), and the picture is turned to stay the right way up whichever side it is on
+  (`DesktopShape.pictureTurns`). A screen that allows only portrait or only landscape (the
+  iPhone's Home Screen, a landscape-only game) holds the device that way: the toggle is
+  greyed with that way's icon and does nothing, and that way becomes the way chosen, as a
+  phone turned for it stays turned, so the next app opens that way up until another is chosen
+  (`DesktopShape.heldTo`). iOS's interface orientation comes from `idroid-daemon` (its host
+  bridge, `guest/installer/idroid-installd.m`: FrontBoardServices' display layout monitor, in
+  a watcher process of its own, to `/dev/idroid-interface-orientation`); what the screen in front allows from
+  `idroid-orientation.dylib` (`guest/panel/Orientation.m`), loaded into SpringBoard, which
+  reads its scene manager's foreground application scenes' supported orientations, or its
+  Home Screen's with none in front, twice a second, to `/dev/idroid-orientation-mask`, which
+  only SpringBoard may open. Both land in the app's home (`InterfaceOrientation.java`,
+  watched through `FolderWatch.java`, as Android keeps one watch a folder per process). Its buttons take no keyboard focus, so no
+  focus outline is drawn on them. A window filling the display hides the caption, so the
+  panel keeps the whole display: the iPhone's and iPad's buttons are then behind a small
+  handle at the top (pulled or clicked open, closing after 5 s unused).
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.
@@ -972,7 +990,7 @@ and malformed names. A standalone guest does not run the system daemons.
 | `guest/location/` | location daemon: the host's fixes to `locationd` as a simulated location (`scripts/build-location.sh`) |
 | `guest/airdrop/` | AirDrop window adapter: collects what the share sheet shares and hands it to Android's Quick Share through `GuestAirDrop` (`scripts/build-installer.sh`) |
 | `guest/maps/` | Maps widget snapshot adapter: MapKit draws in-process so Home Screen widgets are not a black surface (`scripts/build-installer.sh`) |
-| `guest/panel/` | Core Motion plugin that publishes Android sensor samples to iOS (`idroid-sensors.dylib`), and what SpringBoard draws on a screen that no iPhone has: the status bar and Dynamic Island in line with the camera hole, the Home Screen's layout, icon editing, and the icon and widget views it keeps while its pages move (`idroid-status-bar.dylib`) (`scripts/build-installer.sh`) |
+| `guest/panel/` | Core Motion plugin that publishes Android sensor samples to iOS (`idroid-sensors.dylib`), and what SpringBoard draws on a screen that no iPhone has: the status bar and Dynamic Island in line with the camera hole, the Home Screen's layout, icon editing, and the icon and widget views it keeps while its pages move (`idroid-status-bar.dylib`), and SpringBoard's report of the orientations the screen in front allows (`idroid-orientation.dylib`), all from `scripts/build-installer.sh` |
 | `guest/share/` | IPA share sheet, Install app, and read-only Android folder in Files (`scripts/build-installer.sh`) |
 | `gpu/` | hardware rendering: `gpu-host`, patches to `reims-vgpu` and `metal2vulkan`, Metal bundle compat stubs, device records, tests & perf scripts ([gpu/README.md](../gpu/README.md)) |
 | `app/` | the Android app (`dev.idroid.panel`, Java and Kotlin + JNI) |

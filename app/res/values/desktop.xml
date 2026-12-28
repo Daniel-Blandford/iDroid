@@ -8,6 +8,7 @@
     <string name="desktop_orientation_landscape">Landscape</string>
     <string name="desktop_orientation_now">Orientation: %1$s</string>
     <string name="desktop_orientation_turn">Orientation: %1$s. Click for %2$s</string>
+    <string name="desktop_orientation_held">Orientation: %1$s, held by the app on screen</string>
     <!-- iOS's Home, in an iPhone's or iPad's desktop window caption (with nav_switcher beside it):
          a mouse cannot easily make the swipe up from the bottom edge, where the window resizes. -->
     <string name="desktop_home">Home</string>

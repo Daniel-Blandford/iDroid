@@ -376,3 +376,5 @@ void idroid_location_bridge_start(void);
 void idroid_cellular_bridge_start(void);
 void idroid_host_bridge_start(void);
 int idroid_orientation_helper_main(const char * _Nonnull what);
+/// Which way iOS's interface is turned, to the host (a desktop window), in a process of its own.
+int idroid_interface_orientation_watcher_main(void);

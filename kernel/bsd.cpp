@@ -1065,12 +1065,19 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
     forced_cloexec = true;
     return host(fd);
   }
-  // Only the guest host daemon may publish iOS's orientation lock state to the host.
-  if (!strcmp(host_path, "/dev/idroid-orientation-lock")) {
-    if (!is_idroid_host_daemon(g_exe_path) || (lflags & O_ACCMODE) != O_WRONLY)
+  // Only the guest host daemon may publish iOS's orientation lock state, and which way its
+  // interface is turned (a desktop window's pointer follows it), to the host; only SpringBoard
+  // (idroid-orientation.dylib) the orientations the screen in front allows.
+  if (const bool lock = !strcmp(host_path, "/dev/idroid-orientation-lock"),
+      mask = !strcmp(host_path, "/dev/idroid-orientation-mask");
+      lock || mask || !strcmp(host_path, "/dev/idroid-interface-orientation")) {
+    const bool writer = mask ? !strcmp(g_exe_path, "/System/Library/CoreServices/SpringBoard.app/SpringBoard")
+                             : is_idroid_host_daemon(g_exe_path);
+    if (!writer || (lflags & O_ACCMODE) != O_WRONLY)
       return Sys::fail(d::EACCES_);
     char file[path::kMax];
-    if (const int plen = snprintf(file, sizeof file, "%s/../orientation-lock", path::root());
+    if (const int plen = snprintf(file, sizeof file, "%s/../%s", path::root(),
+                                  lock ? "orientation-lock" : mask ? "orientation-mask" : "interface-orientation");
         plen < 0 || static_cast<size_t>(plen) >= sizeof file)
       return Sys::fail(d::ENAMETOOLONG_);
     int fd = open(file, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);

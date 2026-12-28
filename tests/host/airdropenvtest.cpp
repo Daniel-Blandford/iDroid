@@ -39,6 +39,7 @@ void logf(const char* fmt, ...) {
 }
 namespace identity {
 bool phone() { return g_is_phone; }
+bool ios() { return g_is_phone; }
 }  // namespace identity
 namespace path {
 int resolve(const char* gpath, bool, char* host_out, char*, const char*, bool) {

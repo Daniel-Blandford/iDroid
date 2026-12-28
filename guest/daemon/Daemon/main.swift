@@ -10,6 +10,9 @@ import VphonedNative
 if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--orientation-lock" {
     exit(idroid_orientation_helper_main(CommandLine.arguments[2]))
 }
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "--interface-orientation" {
+    exit(idroid_interface_orientation_watcher_main())
+}
 
 let mode = vp_native_process_mode()
 if mode == 2 {
