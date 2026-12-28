@@ -2801,6 +2801,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /**
      * iOS's pointer to where the pen is over the panel (an absolute position, turned as touches
      * are), with `buttons` held: an iPhone's pointer follows a hovering pen as it does a mouse.
+     * In a desktop window it is turned to iOS's interface, which places an absolute pointer as
+     * it is turned (DesktopShape.pointer).
      */
     private void penPointer(MotionEvent e, int i, int buttons) {
         float px = e.getX(i), py = e.getY(i);
@@ -2814,14 +2816,10 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             v = clamp01((py - screen.top) / sh);
             q = quarterTurns & 3;
         }
-        float x, y;
-        switch (q) {
-            case 1:  x = 1f - v; y = u;      break;
-            case 2:  x = 1f - u; y = 1f - v; break;
-            case 3:  x = v;      y = 1f - u; break;
-            default: x = u;      y = v;      break;
-        }
-        link.pointer(timeOf(e), buttons, PanelLink.POINTER_ABSOLUTE, x, y);
+        InterfaceOrientation io = interfaceOrientation;
+        // Elsewhere an interface turn of 0: turned by the picture's turn alone, as touches are.
+        DesktopShape.pointer(u, v, q, iosDesktop() ? (io == null ? -1 : io.turns()) : 0, penPoint);
+        link.pointer(timeOf(e), buttons, PanelLink.POINTER_ABSOLUTE, penPoint[0], penPoint[1]);
     }
 
     private void updateMousePointer(MotionEvent e, int viewW, int viewH, boolean fromExternal, int buttons) {
@@ -3287,8 +3285,14 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         link.mouseReport(nanos, slot, buttons, dx, dy, sx, sy);
     }
 
+    /** An iPhone's or iPad's desktop window (desktop). */
+    private boolean iosDesktop() {
+        return desktop && !watch && !mac && !homeView && remote == null;
+    }
+
     /** Which way iOS's interface is turned (MainActivity's; null where it is not watched). */
     private volatile InterfaceOrientation interfaceOrientation;
+    private final float[] penPoint = new float[2];  // penPointer's, on the UI thread
 
     void setInterfaceOrientation(InterfaceOrientation io) {
         interfaceOrientation = io;

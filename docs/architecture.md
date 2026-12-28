@@ -350,7 +350,9 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   watched through `FolderWatch.java`, as Android keeps one watch a folder per process). Its buttons take no keyboard focus, so no
   focus outline is drawn on them. A window filling the display hides the caption, so the
   panel keeps the whole display: the iPhone's and iPad's buttons are then behind a small
-  handle at the top (pulled or clicked open, closing after 5 s unused).
+  handle at the top (pulled or clicked open, closing after 5 s unused). A hovering pen's
+  pointer on the iPhone (an absolute position) is turned there to iOS's interface, which
+  places an absolute pointer as it is turned (`DesktopShape.pointer`).
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.
