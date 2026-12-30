@@ -370,13 +370,15 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   as iOS's interface is turned, which an app may turn inside the window, and the panel does
   not know that way yet. The caption holds Home and App Switcher buttons for the iPhone and
   iPad (the bottom edge's swipes, which a mouse makes badly: a press dragged from the very
-  edge, where the window resizes; a window shaped to the device is made at least wide enough
-  for them beside the caption's own buttons, `DesktopControls.captionWidth`, so a first one
-  does not hide them behind the handle) and a button that opens iDroid's settings for every
-  system. Its buttons take no keyboard focus, so no focus outline is drawn on them. A window
-  filling the display hides the caption, so the panel keeps the whole display: the iPhone's
-  and iPad's buttons are then behind a small handle at the top (pulled or clicked open,
-  closing after 5 s unused).
+  edge, where the window resizes; on Android 15 or later, where an app may draw in the
+  caption, a window shaped to the device is made at least wide enough for them beside the
+  caption's own buttons, `DesktopControls.captionWidth`, so a first one does not hide them
+  behind the handle) and a button that opens iDroid's settings for every system. Its buttons
+  take no keyboard focus, so no focus outline is drawn on them. A window filling the display
+  hides the caption, so the panel keeps the whole display: the iPhone's and iPad's buttons
+  are then behind a small handle at the top (pulled or clicked open, a screen reader's click
+  too, closing after 5 s unused). The performance readout starts below the caption and the
+  handle.
 - **Mac shortcuts.** Tap **⌘** to show editing actions such as Select All, Copy, Undo
   and Save. **Full Screen** sends **⌃⌘F** to enter or leave full screen in supported apps.
   These use the foreground Mac app's keyboard shortcuts and its own clipboard.

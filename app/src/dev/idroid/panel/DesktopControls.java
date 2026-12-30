@@ -46,6 +46,10 @@ final class DesktopControls {
     private final LinearLayout drop;
     private final FrameLayout pill;
     private boolean dropOpen;
+    /** The window's performance readout, kept below the caption and the handle (place). */
+    private final PerformanceOverlay performance;
+    /** A pull on the handle opened the choices: its release does not close them again. */
+    private boolean pulled;
     private final Runnable closeDrop = () -> setDropOpen(false);
 
     /** The caption's own buttons' width, noted (captionRoom) for the next window's first shape. */
@@ -56,11 +60,12 @@ final class DesktopControls {
     /**
      * How wide a desktop window of device's must be for its controls to fit in the caption beside
      * the caption's own buttons (captionRoom), in pixels; 0 for one with no row to fit (the
-     * Mac's settings alone). The caption's buttons are the window's where it says
-     * (Android 15), else the last ones seen, else Samsung DeX's.
+     * Mac's settings alone, or before Android 15, whose caption the app cannot draw in: place).
+     * The caption's buttons are the window's where it says, else the last ones seen, else
+     * Samsung DeX's.
      */
     static int captionWidth(android.app.Activity a, android.view.WindowMetrics now, Device device) {
-        if (!turns(device)) return 0;
+        if (!turns(device) || Build.VERSION.SDK_INT < 35) return 0;
         float dp = a.getResources().getDisplayMetrics().density;
         int own = 0;
         if (Build.VERSION.SDK_INT >= 35) {
@@ -82,31 +87,24 @@ final class DesktopControls {
      * `content` is the view the panel is in, moved down below the bar while it shows; `root` the
      * window's content frame holding it.
      */
-    DesktopControls(MainActivity activity, Device device, FrameLayout root, View content) {
+    DesktopControls(MainActivity activity, Device device, FrameLayout root, View content,
+            PerformanceOverlay performance) {
         this.activity = activity;
         this.turns = turns(device);
         this.device = device;
         this.content = content;
+        this.performance = performance;
         ui = new Ui(activity);
         bar = new FrameLayout(activity);
         bar.setVisibility(View.GONE);
         bar.setBackgroundColor(0xff000000);
         pill = new FrameLayout(activity);
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(0xEB0A0A0C);
-        pillBg.setCornerRadius(ui.dp(18));
-        pill.setBackground(pillBg);
-        pill.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
         pill.setVisibility(View.GONE);
         drop = new LinearLayout(activity);
         drop.setVisibility(View.GONE);
         drop.setOrientation(LinearLayout.VERTICAL);
         drop.setGravity(Gravity.CENTER_HORIZONTAL);
-        drop.addView(handle(), new LinearLayout.LayoutParams(ui.dp(56), ui.dp(16)));
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        pl.topMargin = ui.dp(4);
-        drop.addView(pill, pl);
+        buildDrop();
         buildChoices();
         bar.setOnApplyWindowInsetsListener((v, insets) -> {
             place(insets);
@@ -118,8 +116,27 @@ final class DesktopControls {
     }
 
     /**
+     * The handle and the pill the choices are pulled down in, sized for the display's density as
+     * it is now: built again when it changes (densityChanged).
+     */
+    private void buildDrop() {
+        drop.removeAllViews();
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setColor(0xEB0A0A0C);
+        pillBg.setCornerRadius(ui.dp(18));
+        pill.setBackground(pillBg);
+        pill.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
+        drop.addView(handle(), new LinearLayout.LayoutParams(ui.dp(56), ui.dp(16)));
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        pl.topMargin = ui.dp(4);
+        drop.addView(pill, pl);
+    }
+
+    /**
      * The pull-down handle: a notch hanging from the top edge, as the Mac's key bar has (MacControls).
-     * A click, or a pull down, shows the choices; a click hides them.
+     * A click (a screen reader's or switch access's too), or a pull down, shows the choices; a
+     * click hides them.
      */
     private View handle() {
         FrameLayout zone = new FrameLayout(activity);  // larger than the notch, to be easy to hit
@@ -144,6 +161,7 @@ final class DesktopControls {
         zone.setContentDescription(says);
         zone.setTooltipText(says);
         zone.setFocusable(false);
+        zone.setOnClickListener(v -> setDropOpen(!dropOpen));
         zone.setOnTouchListener(new View.OnTouchListener() {
             private float downY;
 
@@ -152,12 +170,16 @@ final class DesktopControls {
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         downY = e.getRawY();
+                        pulled = false;
                         return true;
                     case android.view.MotionEvent.ACTION_MOVE:
-                        if (!dropOpen && e.getRawY() - downY >= ui.dp(12)) setDropOpen(true);
+                        if (!dropOpen && e.getRawY() - downY >= ui.dp(12)) {
+                            pulled = true;
+                            setDropOpen(true);
+                        }
                         return true;
                     case android.view.MotionEvent.ACTION_UP:
-                        if (Math.abs(e.getRawY() - downY) < ui.dp(12)) setDropOpen(!dropOpen);
+                        if (!pulled && Math.abs(e.getRawY() - downY) < ui.dp(12)) v.performClick();
                         return true;
                     default:
                         return true;
@@ -204,7 +226,10 @@ final class DesktopControls {
 
     /** The window's density changed (it moved display): the controls are sized afresh. */
     void densityChanged() {
+        boolean open = dropOpen;
+        buildDrop();
         buildChoices();
+        setDropOpen(open);
         bar.requestApplyInsets();
     }
 
@@ -338,6 +363,8 @@ final class DesktopControls {
             c.topMargin = height;
             content.setLayoutParams(c);
         }
+        // The performance readout, a sibling at the top as the handle is, starts below both.
+        if (performance != null) performance.reserveTop(height + (floating ? ui.dp(16) : 0));
     }
 
     /** The choices' width as the caption's row. */

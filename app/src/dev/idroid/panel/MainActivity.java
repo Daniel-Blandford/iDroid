@@ -623,7 +623,7 @@ public class MainActivity extends Activity {
             overlayParams.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
             root.addView(performance, overlayParams);
             // The main window's desktop controls; the watch's window keeps its own (withControls).
-            desktopControls = new DesktopControls(this, device, root, content);
+            desktopControls = new DesktopControls(this, device, root, content, performance);
         }
         setContentView(root);
         if (desktopControls != null) desktopControls.attached();
