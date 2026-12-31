@@ -14,6 +14,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 
+import dev.idroid.panel.ui.Floating;
+
 /**
  * A desktop monitor's window's controls (Samsung DeX, or another display in desktop windowing;
  * DesktopWindow.onDesktop): iDroid's settings, for every system, and for an iPhone or iPad iOS's
@@ -33,7 +35,6 @@ final class DesktopControls {
 
     private final MainActivity activity;
     private final View content;
-    private final Ui ui;
     private final FrameLayout bar;
     /** An iPhone or iPad: Home and App Switcher are in its controls. */
     private final boolean turns;
@@ -94,7 +95,6 @@ final class DesktopControls {
         this.device = device;
         this.content = content;
         this.performance = performance;
-        ui = new Ui(activity);
         bar = new FrameLayout(activity);
         bar.setVisibility(View.GONE);
         bar.setBackgroundColor(0xff000000);
@@ -122,14 +122,14 @@ final class DesktopControls {
     private void buildDrop() {
         drop.removeAllViews();
         GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setColor(0xEB0A0A0C);
-        pillBg.setCornerRadius(ui.dp(18));
+        pillBg.setColor(Floating.BAR);
+        pillBg.setCornerRadius(dp(18));
         pill.setBackground(pillBg);
-        pill.setPadding(ui.dp(6), ui.dp(4), ui.dp(6), ui.dp(4));
-        drop.addView(handle(), new LinearLayout.LayoutParams(ui.dp(56), ui.dp(16)));
+        pill.setPadding(dp(6), dp(4), dp(6), dp(4));
+        drop.addView(handle(), new LinearLayout.LayoutParams(dp(56), dp(16)));
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
-        pl.topMargin = ui.dp(4);
+        pl.topMargin = dp(4);
         drop.addView(pill, pl);
     }
 
@@ -143,19 +143,19 @@ final class DesktopControls {
         View notch = new View(activity);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xFF000000);
-        float r = ui.dp(6);
+        float r = dp(6);
         bg.setCornerRadii(new float[] {0, 0, 0, 0, r, r, r, r});  // rounded below, away from the top
         notch.setBackground(bg);
-        zone.addView(notch, new FrameLayout.LayoutParams(ui.dp(56), ui.dp(8),
+        zone.addView(notch, new FrameLayout.LayoutParams(dp(56), dp(8),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         View grabber = new View(activity);
         GradientDrawable g = new GradientDrawable();
         g.setColor(0x66FFFFFF);
-        g.setCornerRadius(ui.dp(1));
+        g.setCornerRadius(dp(1));
         grabber.setBackground(g);
-        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(ui.dp(22), ui.dp(2),
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(22), dp(2),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        gl.topMargin = ui.dp(3);
+        gl.topMargin = dp(3);
         zone.addView(grabber, gl);
         String says = activity.getString(R.string.desktop_controls_handle);
         zone.setContentDescription(says);
@@ -173,13 +173,13 @@ final class DesktopControls {
                         pulled = false;
                         return true;
                     case android.view.MotionEvent.ACTION_MOVE:
-                        if (!dropOpen && e.getRawY() - downY >= ui.dp(12)) {
+                        if (!dropOpen && e.getRawY() - downY >= dp(12)) {
                             pulled = true;
                             setDropOpen(true);
                         }
                         return true;
                     case android.view.MotionEvent.ACTION_UP:
-                        if (!pulled && Math.abs(e.getRawY() - downY) < ui.dp(12)) v.performClick();
+                        if (!pulled && Math.abs(e.getRawY() - downY) < dp(12)) v.performClick();
                         return true;
                     default:
                         return true;
@@ -257,7 +257,13 @@ final class DesktopControls {
             choices.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
                     v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, 0, r - l, b - t))));
         bar.addView(choices, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(28), Gravity.CENTER));
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(28), Gravity.CENTER));
+    }
+
+    /** v density-independent pixels in pixels, at the window's density as it is now. */
+    private int dp(float v) {
+        return Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_DIP, v,
+                activity.getResources().getDisplayMetrics()));
     }
 
     /** Names a button for its tooltip and a screen reader. */
@@ -272,8 +278,8 @@ final class DesktopControls {
         ImageView b = new ImageView(activity);
         if (icon != 0) b.setImageResource(icon);
         b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        b.setPadding(ui.dp(8), ui.dp(4), ui.dp(8), ui.dp(4));
-        b.setColorFilter(ui.textPrimary);
+        b.setPadding(dp(8), dp(4), dp(8), dp(4));
+        b.setColorFilter(Floating.INK);
         b.setBackground(track());
         b.setOnClickListener(v -> {
             used();
@@ -285,8 +291,8 @@ final class DesktopControls {
         });
         b.setFocusable(false);  // a mouse's, not the keyboard's: no focus outline, typing stays iOS's
         b.setDefaultFocusHighlightEnabled(false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ui.dp(36), ViewGroup.LayoutParams.MATCH_PARENT);
-        if (choices.getChildCount() > 0) lp.leftMargin = ui.dp(8);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT);
+        if (choices.getChildCount() > 0) lp.leftMargin = dp(8);
         choices.addView(b, lp);
         return b;
     }
@@ -302,11 +308,9 @@ final class DesktopControls {
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    private GradientDrawable track() {
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(activity.getColor(R.color.quick_tile_top));
-        track.setCornerRadius(ui.dp(14));
-        return track;
+    /** A control's round key, as the other buttons over a running system have (Floating). */
+    private android.graphics.drawable.Drawable track() {
+        return Floating.button(activity, 14);
     }
 
     /**
@@ -329,7 +333,7 @@ final class DesktopControls {
         if (choices.getParent() != into) {
             if (choices.getParent() != null) ((ViewGroup) choices.getParent()).removeView(choices);
             into.addView(choices, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ui.dp(28), Gravity.CENTER));
+                    dp(28), Gravity.CENTER));
         }
         if (!floating && dropOpen) setDropOpen(false);
         drop.setVisibility(floating ? View.VISIBLE : View.GONE);
@@ -344,7 +348,7 @@ final class DesktopControls {
         if (!floating) {
             FrameLayout.LayoutParams cp = (FrameLayout.LayoutParams) choices.getLayoutParams();
             int gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-            int margin = inCaption ? leading + ui.dp(LEADING_GAP_DP) : 0;
+            int margin = inCaption ? leading + dp(LEADING_GAP_DP) : 0;
             if (cp.gravity != gravity || cp.leftMargin != margin) {
                 cp.gravity = gravity;
                 cp.leftMargin = margin;
@@ -364,7 +368,7 @@ final class DesktopControls {
             content.setLayoutParams(c);
         }
         // The performance readout, a sibling at the top as the handle is, starts below both.
-        if (performance != null) performance.reserveTop(height + (floating ? ui.dp(16) : 0));
+        if (performance != null) performance.reserveTop(height + (floating ? dp(16) : 0));
     }
 
     /** The choices' width as the caption's row. */
@@ -372,7 +376,7 @@ final class DesktopControls {
         int shown = 0;
         for (int i = 0; i < choices.getChildCount(); i++)
             if (choices.getChildAt(i).getVisibility() != View.GONE) shown++;
-        return shown == 0 ? 0 : shown * ui.dp(36) + (shown - 1) * ui.dp(8);
+        return shown == 0 ? 0 : shown * dp(36) + (shown - 1) * dp(8);
     }
 
     /**
@@ -397,7 +401,7 @@ final class DesktopControls {
             activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(CAPTION_BUTTONS, own).apply();
         // The window stays draggable by the caption's free parts, which the gap is not the only one
         // of: DeX keeps room unused beside its own buttons in the trailing cluster.
-        int need = ui.dp(LEADING_GAP_DP) + rowWidth();
+        int need = dp(LEADING_GAP_DP) + rowWidth();
         return trailing - leading >= need ? leading : -1;
     }
 }
