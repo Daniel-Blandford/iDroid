@@ -80,8 +80,9 @@ final class DesktopControls {
         return own + Math.round((LEADING_GAP_DP + buttons * 36 + (buttons - 1) * 8 + LEADING_GAP_DP) * dp);
     }
 
+    /** Whether device has iOS's Home and App Switcher: an iPhone, of either release, or the iPad. */
     static boolean turns(Device device) {
-        return device == Device.PHONE || device == Device.PAD;
+        return device.ios();
     }
 
     /**
